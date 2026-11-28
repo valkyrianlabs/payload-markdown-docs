@@ -155,6 +155,8 @@ jobs:
   consumer-smoke:
     name: Consumer smoke (all package names)
     needs: build
+    # A stuck job must not hold a shared runner for hours (run-ci's own limit is 3 h).
+    timeout-minutes: 30
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJSON('["self-hosted","Linux","X64","ubuntu-latest-lts"]') }}
     defaults:
       run:
@@ -182,8 +184,14 @@ jobs:
               "build/npm-packages/valkyrianlabs-payload-markdown-docs-${version}.tgz" \
               "$docs" "$core" "$port" "$RUNNER_TEMP/consumer-smoke-$port"
           }
-          ci/run-parallel \
+          # One at a time: each combination runs a full `next build` (about 2 GB). Four at once
+          # exceed the runner unit's 8 GB MemoryHigh on the shared VPS, where the kernel then
+          # throttles them into a crawl that starves the host (2026-11-28).
+          for task in \
             "$(smoke payload-markdown-docs payload-markdown 3990)" \
             "$(smoke @valkyrianlabs/payload-markdown-docs @valkyrianlabs/payload-markdown 3991)" \
             "$(smoke payload-markdown-docs @valkyrianlabs/payload-markdown 3992)" \
             "$(smoke @valkyrianlabs/payload-markdown-docs payload-markdown 3993)"
+          do
+            ci/run-parallel "$task"
+          done
