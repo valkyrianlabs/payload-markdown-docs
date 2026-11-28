@@ -11,3 +11,9 @@ Parallel changes: add a file per change to .release/notes.d/ (and .release/chang
 instead of editing this file; `vlr prepare` appends them below this body. The title here
 is still required; the body may then be empty.
 -->
+# Synced assets larger than 40,000 characters
+
+A synced asset (a skill file, for example) larger than 40,000 characters passed validation and
+then failed the whole sync when it was applied, with "Sync apply failed" and nothing written.
+The limit was Payload's default for the field that stores asset content, far below the 500 KB a
+file may have. Assets up to the manifest limits are stored now. No database change is needed.

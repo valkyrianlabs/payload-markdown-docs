@@ -1,6 +1,6 @@
 import type { CollectionConfig } from 'payload'
 
-import { MANAGED_BY } from '../constants.js'
+import { DEFAULT_MAX_DOCS_TOTAL_BYTES, MANAGED_BY } from '../constants.js'
 
 export type CreateDocsAssetsCollectionOptions = {
   docsSetsCollectionSlug?: string
@@ -62,6 +62,11 @@ export const createDocsAssetsCollection = ({
     {
       name: 'content',
       type: 'textarea',
+      // Payload caps a textarea at 40,000 characters unless told otherwise, far below the
+      // manifest's per-file limit: a synced asset the manifest validator accepted (a 70 KB
+      // skill reference file) then failed the whole sync at apply time. No single asset can
+      // be larger than a whole manifest body.
+      maxLength: DEFAULT_MAX_DOCS_TOTAL_BYTES,
       required: true,
     },
     {
