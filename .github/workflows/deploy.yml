@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its superseded run; runs on main always finish. The
+# runners are shared by every valkyrianlabs repository, so a stale run only delays others.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Build once, test in parallel. The `build` job compiles everything exactly once (plugin dist/,
 # the consumer package, native pmdocs, payload-markdown for the consumer smoke) and uploads the
 # output; `tests` and `consumer-smoke` download it and run side by side on the two runners.
