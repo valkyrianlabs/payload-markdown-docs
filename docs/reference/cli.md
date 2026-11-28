@@ -209,7 +209,8 @@ and `--existing-assets` cannot be combined with `--endpoint`.
   every page). Without it, `plan` still exits 1 when the docs set has **Strict
   Markdown checks** on and the checks fail, because the sync would be rejected.
 - `--full-check`: check every page, not only the pages this sync creates or
-  changes.
+  changes. Servers ignore it for GitHub OIDC pull-request tokens unless they
+  allow it, and the output then says `Ignored by the server: checks.full`.
 
 Both need `--endpoint`; without it `plan` stays local and says so.
 `pmdocs push --dry-run` sends the same request.
@@ -312,9 +313,10 @@ adds the server's report as `diagnostics` and the verdict as
 - `--full-check` checks every page, not only the pages this sync creates or
   changes.
 - Servers older than payload-markdown-docs 1.4 do not check. Without
-  `--strict`, nothing changes. With `--strict`, `push` reports
-  `diagnostics_unavailable` and exits 1, and says that a sync was applied
-  unchecked.
+  `--strict`, nothing changes. A `--strict` request is sent as manifest
+  version 2, which such servers refuse before doing anything: `push` reports
+  `diagnostics_unavailable`, exits 1, and nothing was written. This works with
+  every kind of credential, including single-use OIDC tokens.
 
 If assets are included and public Next asset route files are missing from the
 current working tree, `push` prints a warning. Add `--strict-routes` in CI to

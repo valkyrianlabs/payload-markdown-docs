@@ -23,7 +23,11 @@ Important concepts:
   strict checks apply.
 - Strict checks (`--strict`, or the docs set setting "Strict Markdown checks")
   check every page; the server then rejects a sync with any warning or error
-  (`diagnostics_failed`, nothing written), and a dry run exits 1.
+  (`diagnostics_failed`, no docs written, a failed sync run records why), and a
+  dry run exits 1. Pages the render budget left unchecked
+  (`check_budget_exhausted`) fail strict checks too; report that instead of
+  retrying in a loop.
+- Anchors: raw-HTML ids are rendered as `user-content-<id>`; link to that form.
 - Diagnostics are payload-markdown's own findings. Do not work around them
   (for example by dropping `--strict` or turning the docs set setting off);
   fix the Markdown, or report the finding if it looks wrong.

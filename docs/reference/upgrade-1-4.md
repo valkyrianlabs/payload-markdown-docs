@@ -44,10 +44,10 @@ collection slugs if you changed them.
   send the same requests, the server checks anyway, and the results are stored on the sync run
   and the docs set (they do not print them). A docs set with **Strict Markdown checks** on
   rejects their syncs too; they show the findings as issues of the `diagnostics_failed` error.
-- **New `pmdocs`, older server.** Requests without `--strict` or `--full-check` are unchanged
-  and work as before. With `--strict`, `pmdocs` exits 1 with `diagnostics_unavailable`: an older
-  server cannot check, and a `push` was applied unchecked. Use `pmdocs plan --endpoint ...
-  --strict` in CI before `push` to fail without writing.
+- **New `pmdocs`, older server.** Requests without `--strict` are manifest version 1, as before
+  (`--full-check` adds a `checks` key older servers ignore). A `--strict` request is version 2,
+  which older servers refuse before doing anything; `pmdocs` then exits 1 with
+  `diagnostics_unavailable` and nothing is written.
 - **Renderer options.** If your docs pages pass renderer options to `PayloadMarkdownDocsPage`
   (new in 1.4), pass the same object to `sync.diagnostics.renderer`
   ([Sync config](/configuration/sync-config)).

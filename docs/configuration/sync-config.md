@@ -147,6 +147,24 @@ payloadMarkdownDocs({
 })
 ```
 
+Limits and pull requests:
+
+```ts
+payloadMarkdownDocs({
+  sync: {
+    diagnostics: {
+      // Per request; changed pages render first. Defaults: 15000 ms and 500 pages.
+      budget: { maxRenderMs: 15_000, maxPages: 500 },
+      // Accept `pmdocs --full-check` from GitHub OIDC pull-request tokens. Default false.
+      allowFullCheckFromPullRequests: false,
+    },
+  },
+})
+```
+
+Pages left when the budget runs out are reported as unchecked; under strict checks that rejects
+the sync. One server process runs one diagnostics check at a time and queues the others.
+
 `sync.diagnostics: false` turns the checks off. Responses then report
 `status: "disabled"`, and strict syncs are rejected because they cannot be
 checked.

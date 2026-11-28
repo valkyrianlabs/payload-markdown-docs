@@ -21,7 +21,7 @@ reports what it finds:
 Diagnostics: 3 warnings, 1 info (changed pages, 4 of 75 pages checked)
 
 guide/install.md:12:1 warning unknown-theme Unknown theme "warning" on "callout". Falling back to "soft".
-guide/install.md:40:18 warning broken_anchor Link "#setp" goes to #setp, but this page has no heading with that id.
+guide/install.md:40:18 warning broken_anchor Link "#setp" goes to #setp, but this page has no element with that id.
 
 reference/api.md:9:44 warning broken_link Link "./api-reference.md" goes to /docs/reference/api-reference, which no page or file of this docs set serves after this sync.
 reference/api.md:88:1 info code Code block language "nginx" is not loaded, so it is rendered as plain text. Add it to code.langs to highlight it.
@@ -33,8 +33,9 @@ reference/api.md:88:1 info code Code block language "nginx" is not loaded, so it
   payload-markdown settings, plus `sync.diagnostics.renderer` for options your docs pages pass.
 - **Links and anchors** are resolved the way docs pages serve them: relative `./` and `../`
   links, `index.md`, `slug` overrides and absolute links under the docs set must reach a page or
-  file the docs set serves after the sync (`broken_link`), and a `#fragment` must match a heading
-  id on the target page (`broken_anchor`). External URLs and images are not checked.
+  file the docs set serves after the sync (`broken_link`), and a `#fragment` must match an element
+  id on the target page, headings and raw-HTML ids included (`broken_anchor`). External URLs,
+  images and other docs sets' routes are not checked.
 - **Where they show up.** `pmdocs push` prints them after the summary, one
   `path:line:col severity code message` line per finding, grouped by file; `--json` adds the
   server's report as `diagnostics`. The sync run stores every finding, the docs set keeps the
@@ -45,6 +46,13 @@ reference/api.md:88:1 info code Code block language "nginx" is not loaded, so it
   `--full-check` checks every page, for example after upgrading payload-markdown.
 
 Findings never block a sync on their own, and sync summaries and warnings are unchanged.
+
+The check is bounded: each request has a render budget (15 seconds and 500 pages by default,
+`sync.diagnostics.budget`; changed pages go first, and pages left over are reported as
+unchecked), one server process runs one check at a time, and `--full-check` from a GitHub
+pull-request token is ignored unless `sync.diagnostics.allowFullCheckFromPullRequests` is on.
+Nothing in the check can make a sync fail with a server error: a page that cannot be rendered
+or checked is reported as an error finding, and renderer exception text stays in the server log.
 
 ## `pmdocs plan --endpoint`
 
@@ -57,7 +65,9 @@ Without `--endpoint`, `plan` works exactly as before.
 
 `--strict` on `pmdocs push` or `pmdocs plan --endpoint` turns every warning and error into a
 failure, and checks every page. The server rejects a strict sync with `diagnostics_failed` before
-anything is written; a strict plan shows the findings and exits 1. Info findings never fail. The
+any doc, asset or docs set field is written, and records a failed sync run with the findings so
+the admin shows why; a strict plan shows the findings and exits 1. Info findings never fail, but
+pages the budget left unchecked do. The
 new docs set setting **Strict Markdown checks** (Sync tab) makes every sync of that docs set
 strict, whichever `pmdocs` version sends it; older versions see the findings as error issues.
 
@@ -66,15 +76,19 @@ strict, whichever `pmdocs` version sends it; older versions see the findings as 
 - **Older `pmdocs`, new server.** Requests are unchanged and keep working; the server checks and
   stores the results, which older versions do not print.
 - **New `pmdocs`, older server.** Without `--strict` or `--full-check` the request body is
-  byte-identical to before. With `--strict`, `pmdocs` exits 1 with `diagnostics_unavailable`
-  because the server cannot check (a `push` has then been applied unchecked, so run
-  `plan --endpoint ... --strict` first in CI).
+  byte-identical to before. A `--strict` request is sent as manifest version 2, which older
+  servers refuse before doing anything, so it is never applied unchecked: `pmdocs` exits 1 with
+  `diagnostics_unavailable`. This holds for every credential, single-use OIDC tokens included.
 - **Database.** Postgres apps need a migration for three new columns (`docs_sync_runs.diagnostics`,
   `docs_sets.strict_checks` and `docs_sets.sync_diagnostics`, plus their versions); no data step.
   Existing docs sets are not strict. See *Upgrading to 1.4* in the docs.
 - `sync.diagnostics: false` turns the checks off; strict syncs are then rejected.
 
 ## Docs pages
+
+- **Fix:** links whose label contains a code span, such as ``[`docs/stack.toml`](/reference/stack-toml)``,
+  are now rewritten to their docs route like any other link. They used to be left as written and
+  404ed on docs sets not served at `/`. Links written inside a code span are still left alone.
 
 - `PayloadMarkdownDocsPage` accepts renderer options (`themes`, `palettes`, `code`, `overrides`,
   and `rendererProps` for any other `MarkdownRendererProps`) and forwards them to

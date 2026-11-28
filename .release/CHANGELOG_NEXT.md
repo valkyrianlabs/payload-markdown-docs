@@ -32,3 +32,19 @@ One level of nested "  - " detail bullets is allowed. Consolidate; don't paste c
   rewritePayloadMarkdownDocsLinks and its option types.
 - Postgres migration: docs_sync_runs.diagnostics, docs_sets.strict_checks and
   docs_sets.sync_diagnostics (and _docs_sets_v versions).
+- Fix the page link rewriter: links whose label contains a code span are
+  rewritten (code spans are masked while links are matched, not cut out).
+- Diagnostics budget per request (sync.diagnostics.budget: maxRenderMs 15000,
+  maxPages 500; changed pages first, pages.unchecked and check_budget_exhausted,
+  an error under strict), one diagnostics run per process at a time, checks.full
+  ignored for GitHub OIDC pull-request tokens unless
+  allowFullCheckFromPullRequests; messages capped at 300 characters; the check
+  never raises (page_not_rendered, link_check_failed items; render-failed text
+  replaced); failed renderer loads cached.
+- Strict requests use manifest version 2 (requires checks.strict) so older
+  servers refuse them before writing; rejected strict syncs and failing strict
+  dry runs are recorded as failed sync runs.
+- Link checks accept generated llms files and skill zips, skip other docs sets,
+  use every rendered element id, render unrendered targets before reporting an
+  anchor, and report a broken reference once; pmdocs prints server text without
+  control characters.
