@@ -3041,7 +3041,7 @@ describe('sync diagnostics (payload-markdown renderer, links and anchors)', () =
         code: 'broken_anchor',
         column: 80,
         line: 11,
-        message: 'Link "#nowhere" goes to #nowhere, but this page has no heading with that id.',
+        message: 'Link "#nowhere" goes to #nowhere, but this page has no element with that id.',
         path: 'index.md',
         severity: 'warning',
         source: 'link',
@@ -3118,14 +3118,14 @@ describe('sync diagnostics (payload-markdown renderer, links and anchors)', () =
       expect.objectContaining({
         code: 'broken_anchor',
         message:
-          'Link "./guide/install.md#setup" goes to #setup on /main-docs/guide/install, but that page has no heading with that id.',
+          'Link "./guide/install.md#setup" goes to #setup on /main-docs/guide/install, but that page has no element with that id.',
         path: 'index.md',
       }),
     )
   })
 
   it('strict dry runs report failure; strict syncs are rejected before anything is written', async () => {
-    const dryRun = await call({ body: JSON.stringify(manifest({ checks: { strict: true } })) })
+    const dryRun = await call({ body: JSON.stringify(manifest({ checks: { strict: true }, version: 2 })) })
 
     expect(dryRun.response.status).toBe(200)
     expect(dryRun.json.diagnostics).toMatchObject({ passed: false, scope: 'full', strict: true })
@@ -3135,10 +3135,29 @@ describe('sync diagnostics (payload-markdown renderer, links and anchors)', () =
       'broken_link:error',
       'broken_anchor:error',
     ])
+    // A failing strict dry run is not recorded as a success.
+    expect(dryRun.payload.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'docs-sync-runs',
+        data: expect.objectContaining({
+          errors: [{ message: 'Strict checks failed: 2 error(s) and 1 warning(s).' }],
+          mode: 'dry-run',
+          status: 'failed',
+        }),
+      }),
+    )
 
+    // Existing docs this sync would update (index.md, guide/install.md) and archive (old.md).
+    const existingDocs = [
+      existingDoc('index.md', '/main-docs', '# Old home\n'),
+      existingDoc('guide/install.md', '/main-docs/guide/install', '# Old install\n'),
+      existingDoc('old.md', '/main-docs/old', '# Old\n'),
+    ]
+    const payload = Object.assign(createMockPayload({ existingDocs }), { db: { updateOne: vi.fn() } })
     const sync = await call({
-      body: JSON.stringify(manifest({ checks: { strict: true }, mode: 'sync' })),
+      body: JSON.stringify(manifest({ checks: { strict: true }, mode: 'sync', version: 2 })),
       endpointOptions: { allowWrites: true },
+      payload,
     })
 
     expect(sync.response.status).toBe(422)
@@ -3151,15 +3170,73 @@ describe('sync diagnostics (payload-markdown renderer, links and anchors)', () =
           expect.objectContaining({ code: 'broken_link', message: expect.stringMatching(/^line 11:49: /) }),
           expect.objectContaining({ code: 'broken_anchor' }),
         ],
-        message: 'Strict checks failed: 2 error(s) and 1 warning(s) in 1 file(s). Nothing was written.',
+        message: 'Strict checks failed: 2 error(s) and 1 warning(s) in 1 file(s). No docs were written.',
       },
       ok: false,
+      syncRunId: 'docs-sync-runs-id',
     })
-    expect(sync.payload.create).not.toHaveBeenCalledWith(expect.objectContaining({ collection: 'docs' }))
-    expect(sync.payload.create).not.toHaveBeenCalledWith(
-      expect.objectContaining({ collection: 'docs-sync-runs' }),
+    // Nothing of the docs, the docs set or route claims was written ...
+    for (const method of ['create', 'update', 'delete'] as const) {
+      expect(payload[method]).not.toHaveBeenCalledWith(expect.objectContaining({ collection: 'docs' }))
+      expect(payload[method]).not.toHaveBeenCalledWith(
+        expect.objectContaining({ collection: DEFAULT_DOCS_SETS_COLLECTION_SLUG }),
+      )
+      expect(payload[method]).not.toHaveBeenCalledWith(
+        expect.objectContaining({ collection: DEFAULT_DOCS_ASSETS_COLLECTION_SLUG }),
+      )
+    }
+    expect(payload.update).not.toHaveBeenCalled()
+    expect(payload.delete).not.toHaveBeenCalled()
+    expect(payload.db.updateOne).not.toHaveBeenCalled()
+    // ... only a failed sync run that says why.
+    expect(payload.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'docs-sync-runs',
+        data: expect.objectContaining({
+          diagnostics: sync.json.diagnostics,
+          errors: [{ message: 'Strict checks failed: 2 error(s) and 1 warning(s).' }],
+          mode: 'sync',
+          status: 'failed',
+        }),
+      }),
     )
-    expect(sync.payload.update).not.toHaveBeenCalled()
+  })
+
+  it('rejects version 2 manifests without strict checks; accepts version 1 with strict checks', async () => {
+    const invalid = await call({ body: JSON.stringify(manifest({ checks: { full: true }, version: 2 })) })
+
+    expect(invalid.response.status).toBe(400)
+    expect(invalid.json.error).toMatchObject({
+      code: 'invalid_manifest',
+      issues: [expect.objectContaining({ code: 'invalid_version', message: 'Manifest version 2 requires checks.strict: true.' })],
+    })
+
+    const v1 = await call({ body: JSON.stringify(manifest({ checks: { strict: true } })) })
+
+    expect(v1.json.diagnostics).toMatchObject({ passed: false, strict: true })
+  })
+
+  it('contains link-check failures: odd destinations never take a sync down', async () => {
+    const odd = buildDocsManifest({
+      files: [
+        {
+          content: [
+            '# Odd',
+            '',
+            '[`a`](\\\\[) [`b`](\\\\a%zz/x) [`c`](http://exa mple.com/) [d](<a b>) [e](%zz) [f](./%E0%A4%A.md#%zz)',
+            '',
+            '[`g`](//) [h](?only=query) [i](#) [j](.) [k](..)',
+          ].join('\n'),
+          path: 'index.md',
+        },
+      ],
+      sourceId: 'main-docs',
+    })
+    const result = await call({ body: JSON.stringify(createManifest(odd)) })
+
+    expect(result.response.status).toBe(200)
+    expect(result.json.diagnostics).toMatchObject({ status: 'checked' })
+    expect(items(result.json).every((item) => item.source === 'link')).toBe(true)
   })
 
   it('applies the docs set setting "Strict Markdown checks" to clients that know nothing about it', async () => {

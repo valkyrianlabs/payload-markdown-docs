@@ -10,7 +10,7 @@
  *   -> [apply -> audit result -> revalidate] -> respond
  *
  * Diagnostics run last before anything is written, so every older rejection keeps its
- * precedence and a strict-check failure never leaves a partial write or audit record.
+ * precedence, and a strict-check failure writes nothing but a failed sync run.
  */
 import type { PayloadRequest } from 'payload'
 
@@ -21,7 +21,7 @@ import { DEFAULT_MAX_BODY_BYTES } from '../../constants.js'
 import { pruneExpiredNonces } from '../../security/index.js'
 import { applySync } from './apply.js'
 import { authenticateSyncRequest } from './authenticate.js'
-import { assertDiagnosticsPolicy, checkSyncDiagnostics } from './diagnostics.js'
+import { checkSyncDiagnostics, rejectStrictSync } from './diagnostics.js'
 import { assertNoManualEditConflicts, planSync } from './plan.js'
 import {
   assertApplyPolicy,
@@ -29,7 +29,12 @@ import {
   assertLifecyclePolicy,
   createSyncPolicy,
 } from './policy.js'
-import { recordSyncRunFailure, recordSyncRunStart, recordSyncRunSuccess } from './record.js'
+import {
+  recordStrictRejection,
+  recordSyncRunFailure,
+  recordSyncRunStart,
+  recordSyncRunSuccess,
+} from './record.js'
 import { readSyncRequest } from './request.js'
 import {
   classifySyncApplyFailure,
@@ -110,7 +115,14 @@ const runSyncPipeline = async (
   })
   const diagnostics = await checkSyncDiagnostics(context, syncPlan)
 
-  assertDiagnosticsPolicy({ diagnostics, policy: context.policy })
+  // Strict checks failed: no docs, assets, claims or docs-set fields are written; only a failed
+  // sync run records why (outside any transaction, best effort).
+  if (context.policy.apply && !diagnostics.passed) {
+    rejectStrictSync({
+      diagnostics,
+      syncRunId: await recordStrictRejection(context, syncPlan, diagnostics),
+    })
+  }
 
   const syncRunId = await recordSyncRunStart(context, syncPlan, diagnostics)
 

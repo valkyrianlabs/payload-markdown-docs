@@ -44,6 +44,8 @@ export type DocsSyncDiagnosticCounts = {
 /** The `diagnostics` object of sync responses, sync runs and failed strict syncs. */
 export type DocsSyncDiagnosticsReport = {
   counts: DocsSyncDiagnosticCounts
+  /** Requested checks the server did not honour (`checks.full` from a pull request). */
+  ignored?: string[]
   /** Sorted by path, line and column; at most `MAX_SYNC_DIAGNOSTICS` items. */
   items: DocsSyncDiagnostic[]
   /** Items left out of `items` (counts still include them). */
@@ -51,6 +53,8 @@ export type DocsSyncDiagnosticsReport = {
   pages: {
     checked: number
     total: number
+    /** Pages in scope that were not checked because the render budget ran out. */
+    unchecked: number
   }
   /** False exactly when strict checks apply and found a warning or error. */
   passed: boolean
@@ -62,6 +66,18 @@ export type DocsSyncDiagnosticsReport = {
 
 /** Items kept in a report (responses and sync runs); counts are never truncated. */
 export const MAX_SYNC_DIAGNOSTICS = 1000
+
+/** Characters kept of one message (a link as written can be arbitrarily long). */
+export const MAX_DIAGNOSTIC_MESSAGE_LENGTH = 300
+
+/** Messages longer than the cap end with an ellipsis; counted in code points. */
+export const capDiagnosticMessage = (message: string): string => {
+  const characters = Array.from(message)
+
+  return characters.length > MAX_DIAGNOSTIC_MESSAGE_LENGTH
+    ? `${characters.slice(0, MAX_DIAGNOSTIC_MESSAGE_LENGTH - 1).join('')}…`
+    : message
+}
 
 const SEVERITIES = new Set<DocsSyncDiagnosticSeverity>(['error', 'info', 'warning'])
 
@@ -100,7 +116,7 @@ const serializeDiagnostic = (diagnostic: DocsSyncDiagnostic): DocsSyncDiagnostic
   ...(diagnostic.code ? { code: diagnostic.code } : {}),
   ...(diagnostic.column !== undefined ? { column: diagnostic.column } : {}),
   ...(diagnostic.line !== undefined ? { line: diagnostic.line } : {}),
-  message: diagnostic.message,
+  message: capDiagnosticMessage(diagnostic.message),
   ...(diagnostic.path ? { path: diagnostic.path } : {}),
   severity: diagnostic.severity,
   source: diagnostic.source,
@@ -119,6 +135,7 @@ export const countSyncDiagnostics = (diagnostics: DocsSyncDiagnostic[]): DocsSyn
 /** Builds the report: sorted, counted, truncated, and the strict verdict. */
 export const buildSyncDiagnosticsReport = ({
   diagnostics,
+  ignored = [],
   maxItems = MAX_SYNC_DIAGNOSTICS,
   pages,
   scope,
@@ -126,8 +143,9 @@ export const buildSyncDiagnosticsReport = ({
   strict,
 }: {
   diagnostics: DocsSyncDiagnostic[]
+  ignored?: string[]
   maxItems?: number
-  pages: { checked: number; total: number }
+  pages: { checked: number; total: number; unchecked?: number }
   scope: DocsSyncDiagnosticsScope
   status: DocsSyncDiagnosticsStatus
   strict: boolean
@@ -137,9 +155,10 @@ export const buildSyncDiagnosticsReport = ({
 
   return {
     counts,
+    ...(ignored.length > 0 ? { ignored } : {}),
     items: sorted.slice(0, maxItems).map(serializeDiagnostic),
     omitted: Math.max(0, sorted.length - maxItems),
-    pages: { checked: pages.checked, total: pages.total },
+    pages: { checked: pages.checked, total: pages.total, unchecked: pages.unchecked ?? 0 },
     passed: !(strict && counts.error + counts.warning > 0),
     scope,
     status,
@@ -154,7 +173,7 @@ export type DocsSyncDiagnosticsSummary = {
   counts: DocsSyncDiagnosticCounts
   /** The first `MAX_SUMMARY_DIAGNOSTICS` items; the sync run has the rest. */
   items: DocsSyncDiagnostic[]
-  pages: { checked: number; total: number }
+  pages: { checked: number; total: number; unchecked: number }
   scope: DocsSyncDiagnosticsScope
   status: DocsSyncDiagnosticsStatus
   strict: boolean
@@ -196,7 +215,22 @@ export const countFrontmatterLines = (source: string, body: string): number => {
   return withoutBom === body ? 0 : Math.max(0, lines(withoutBom) - lines(body))
 }
 
-/** `path:line:col severity code message`, the CLI's one-line form (C++ twin in cli/src/docs.cpp). */
+/**
+ * Text safe to print on a terminal: C0 and C1 control characters (ESC included) become `?`,
+ * tab, CR and LF a space (C++ twin: contract::terminal_safe).
+ */
+export const terminalSafe = (text: string): string =>
+  Array.from(text, (character) => {
+    const code = character.codePointAt(0) ?? 0
+
+    if (character === '\t' || character === '\n' || character === '\r') {
+      return ' '
+    }
+
+    return code < 0x20 || (code >= 0x7f && code <= 0x9f) ? '?' : character
+  }).join('')
+
+/** `path:line:col severity code message`, the CLI's one-line form (C++ twin: contract::format_diagnostic). */
 export const formatSyncDiagnostic = (diagnostic: DocsSyncDiagnostic): string => {
   const place = [
     diagnostic.path ?? '(docs set)',
@@ -206,5 +240,5 @@ export const formatSyncDiagnostic = (diagnostic: DocsSyncDiagnostic): string => 
       : []),
   ].join(':')
 
-  return `${place} ${diagnostic.severity} ${diagnostic.code ?? diagnostic.source} ${diagnostic.message}`
+  return terminalSafe(`${place} ${diagnostic.severity} ${diagnostic.code ?? diagnostic.source} ${diagnostic.message}`)
 }

@@ -616,11 +616,22 @@ export const validateDocsManifest = (
     }
   }
 
-  if (manifest.version !== 1) {
+  // Version 2 marks a request that requires strict checks: older servers reject it as an
+  // invalid version before any database access (contracts/README.md, "Sync checks").
+  const requiresStrict = manifest.version === 2
+
+  if (manifest.version !== 1 && !requiresStrict) {
     issues.push(
       createIssue({
         code: 'invalid_version',
-        message: 'Manifest version must be 1.',
+        message: 'Manifest version must be 1 (or 2 with checks.strict: true).',
+      }),
+    )
+  } else if (requiresStrict && !(isRecord(manifest.checks) && manifest.checks.strict === true)) {
+    issues.push(
+      createIssue({
+        code: 'invalid_version',
+        message: 'Manifest version 2 requires checks.strict: true.',
       }),
     )
   }
@@ -816,7 +827,7 @@ export const validateDocsManifest = (
       ...(project ? { project } : {}),
       publish,
       source: sourceValidation.source,
-      version: 1,
+      version: requiresStrict ? 2 : 1,
     },
     issues,
     ok: true,

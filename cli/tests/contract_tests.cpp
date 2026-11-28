@@ -468,6 +468,8 @@ TEST_CASE("contract vectors: diagnostics") {
     CHECK(report->omitted == test_case["report"]["omitted"].get<long long>());
     CHECK(report->pages_checked == test_case["report"]["pages"]["checked"].get<long long>());
     CHECK(report->pages_total == test_case["report"]["pages"]["total"].get<long long>());
+    CHECK(report->pages_unchecked == test_case["report"]["pages"]["unchecked"].get<long long>());
+    CHECK(report->ignored == test_case["report"].value("ignored", std::vector<std::string>{}));
     CHECK(report->scope == test_case["report"]["scope"].get<std::string>());
     CHECK(report->status == test_case["report"]["status"].get<std::string>());
     CHECK(report->strict == test_case["report"]["strict"].get<bool>());

@@ -284,7 +284,7 @@ export const toManagerDiagnostics = (value: unknown): DocsSetManagerDiagnostics 
           ]
         : [],
     ),
-    pages: { checked: count(pages.checked), total: count(pages.total) },
+    pages: { checked: count(pages.checked), total: count(pages.total), unchecked: count(pages.unchecked) },
     scope: typeof value.scope === 'string' ? value.scope : 'changed',
     status: typeof value.status === 'string' ? value.status : 'checked',
     strict: value.strict === true,

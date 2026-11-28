@@ -39,7 +39,7 @@ export const recordSyncRunStart = async (
       completedAt: policy.apply ? startedAt : now(),
       deleteBehavior: policy.deleteBehavior,
       diagnostics,
-      errors: [],
+      errors: diagnostics?.passed === false && !policy.apply ? [strictFailureIssue(diagnostics)] : [],
       fileCount: manifest.files.length + manifest.assets.length,
       keyId: identity.keyId,
       mode: policy.apply ? 'sync' : 'dry-run',
@@ -48,7 +48,8 @@ export const recordSyncRunStart = async (
       repository: identity.repository ?? manifest.source.repository,
       sourceId: manifest.source.id,
       startedAt,
-      status: policy.apply ? 'pending' : 'success',
+      // A dry run whose strict checks failed is recorded as failed (the sync would be rejected).
+      status: policy.apply ? 'pending' : diagnostics?.passed === false ? 'failed' : 'success',
       summary,
       totalBytes: getTotalManifestBytes(context),
       warnings,
@@ -62,6 +63,60 @@ export const recordSyncRunStart = async (
   }
 
   return syncRunId
+}
+
+const strictFailureIssue = (diagnostics: DocsSyncDiagnosticsReport) => ({
+  code: 'diagnostics_failed',
+  message: `Strict checks failed: ${diagnostics.counts.error} error(s) and ${diagnostics.counts.warning} warning(s).`,
+})
+
+/**
+ * Records an applied sync that strict checks rejected, as a failed run with its diagnostics, so
+ * the admin shows why. Outside any transaction; nothing else is written. Best effort: a failed
+ * audit write is logged and never replaces the rejection.
+ */
+export const recordStrictRejection = async (
+  context: SyncContext,
+  { summary, warnings }: Pick<SyncPlan, 'summary' | 'warnings'>,
+  diagnostics: DocsSyncDiagnosticsReport,
+): Promise<number | string | undefined> => {
+  const { identity, manifest, now, options, payload, policy, req, startedAt } = context
+
+  if (!policy.recordAudit) {
+    return undefined
+  }
+
+  try {
+    return getRawRecordId(
+      await createSyncRunAudit({
+        actor: identity.actor,
+        bodyHash: identity.bodyHash,
+        branch: identity.branch ?? manifest.source.branch,
+        collectionSlug: options.syncRunsCollectionSlug,
+        commit: identity.commit ?? manifest.source.commit,
+        completedAt: now(),
+        deleteBehavior: policy.deleteBehavior,
+        diagnostics,
+        errors: [strictFailureIssue(diagnostics)],
+        fileCount: manifest.files.length + manifest.assets.length,
+        keyId: identity.keyId,
+        mode: 'sync',
+        payload,
+        publishRequested: policy.publish,
+        repository: identity.repository ?? manifest.source.repository,
+        sourceId: manifest.source.id,
+        startedAt,
+        status: 'failed',
+        summary,
+        totalBytes: getTotalManifestBytes(context),
+        warnings,
+      }),
+    )
+  } catch (error) {
+    logSyncFailure(req, error, 'Could not record the rejected strict docs sync run.')
+
+    return undefined
+  }
 }
 
 export const recordSyncRunSuccess = async (

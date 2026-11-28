@@ -230,6 +230,8 @@ struct DiagnosticsReport {
   long long omitted = 0;
   long long pages_checked = 0;
   long long pages_total = 0;
+  long long pages_unchecked = 0;  // in scope but not checked (render budget)
+  std::vector<std::string> ignored;  // requested checks the server did not honour
   bool passed = true;
   std::string scope = "changed";
   std::string status = "checked";
@@ -238,6 +240,9 @@ struct DiagnosticsReport {
 
 // The response body's `diagnostics`, when it is an object (servers before 1.4 send none).
 std::optional<DiagnosticsReport> parse_diagnostics_report(const json& response_body);
+// Server text made safe for a terminal: C0/C1 control characters (ESC included) become `?`,
+// tab, CR and LF a space (twin of src/sync/diagnostics.ts terminalSafe).
+std::string terminal_safe(std::string_view text);
 // `path:line:col severity code message` (twin of src/sync/diagnostics.ts formatSyncDiagnostic).
 std::string format_diagnostic(const DiagnosticItem& item);
 // Whether diagnostics make a command fail: the server's strict verdict, or `--strict` against

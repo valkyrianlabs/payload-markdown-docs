@@ -71,7 +71,7 @@ describeDb('sync diagnostics (real DB)', () => {
       items: [
         expect.objectContaining({ code: 'unknown-theme', line: 3, path: 'index.md', severity: 'warning', source: 'theme' }),
       ],
-      pages: { checked: 2, total: 2 },
+      pages: { checked: 2, total: 2, unchecked: 0 },
       passed: true,
     })
 
@@ -108,8 +108,16 @@ describeDb('sync diagnostics (real DB)', () => {
       error: { code: 'diagnostics_failed', issues: [expect.objectContaining({ code: 'unknown-theme', path: 'index.md' })] },
     })
     expect(await findDocsBySource(payload, slug)).toEqual([])
-    expect((await payload.count({ collection: 'docs-sync-runs', overrideAccess: true })).totalDocs).toBe(runsBefore)
     expect((await mainRecord(set.id)).sync?.lastStatus ?? null).toBeNull()
+    // Only a failed sync run records why.
+    expect((await payload.count({ collection: 'docs-sync-runs', overrideAccess: true })).totalDocs).toBe(runsBefore + 1)
+    expect(await syncRun(rejected.json.syncRunId)).toMatchObject({
+      diagnostics: { passed: false, strict: true },
+      errors: [expect.objectContaining({ message: expect.stringContaining('Strict checks failed') })],
+      mode: 'sync',
+      sourceId: slug,
+      status: 'failed',
+    })
 
     const fixed = files.map((file) => ({ ...file, content: file.content.replace('theme="warning"', 'theme="soft"') }))
     const accepted = await callSync({ key, manifest: buildManifest(slug, fixed), payload })
@@ -132,6 +140,6 @@ describeDb('sync diagnostics (real DB)', () => {
 
     expect(plan.status).toBe(200)
     expect(plan.json.diagnostics).toMatchObject({ passed: false, strict: true })
-    expect((await syncRun(plan.json.syncRunId)).diagnostics).toMatchObject({ passed: false })
+    expect(await syncRun(plan.json.syncRunId)).toMatchObject({ diagnostics: { passed: false }, status: 'failed' })
   })
 })

@@ -98,6 +98,8 @@ type SyncErrorResponse = {
   }
   ok: false
   routeCollisions?: SyncRouteCollision[]
+  /** The failed sync run recorded for a rejected strict sync. */
+  syncRunId?: string
 }
 
 export type SyncErrorExtras = {

@@ -1028,27 +1028,27 @@ std::string format_failure_details(const json& details) {
   if (!details["issues"].empty()) {
     out << "\nIssues:\n";
     for (const auto& item : details["issues"]) {
-      const auto path = json_text(item, "path");
-      const auto code = json_text(item, "code");
+      const auto path = contract::terminal_safe(json_text(item, "path"));
+      const auto code = contract::terminal_safe(json_text(item, "code"));
       const auto severity = json_text(item, "severity");
       std::string tag = severity == "warning" ? "warning" : "";
       if (!code.empty()) {
         tag += (tag.empty() ? "" : ": ") + code;
       }
-      out << "- " << (path.empty() ? "" : path + ": ") << json_text(item, "message") << (tag.empty() ? "" : " [" + tag + "]") << "\n";
+      out << "- " << (path.empty() ? "" : path + ": ") << contract::terminal_safe(json_text(item, "message")) << (tag.empty() ? "" : " [" + tag + "]") << "\n";
     }
   }
 
   if (!details["routeCollisions"].empty()) {
     out << "\nRoute collisions:\n";
     for (const auto& item : details["routeCollisions"]) {
-      const auto reason = json_text(item, "reason");
-      out << "- " << json_text(item, "route") << (reason.empty() ? "" : " (" + reason + ")");
+      const auto reason = contract::terminal_safe(json_text(item, "reason"));
+      out << "- " << contract::terminal_safe(json_text(item, "route")) << (reason.empty() ? "" : " (" + reason + ")");
       if (item.is_object() && item.contains("paths") && item["paths"].is_array() && !item["paths"].empty()) {
         std::vector<std::string> paths;
         for (const auto& path : item["paths"]) {
           if (path.is_string()) {
-            paths.push_back(path.get<std::string>());
+            paths.push_back(contract::terminal_safe(path.get<std::string>()));
           }
         }
         out << ": ";
@@ -1063,8 +1063,8 @@ std::string format_failure_details(const json& details) {
   if (!details["conflicts"].empty()) {
     out << "\nConflicts:\n";
     for (const auto& item : details["conflicts"]) {
-      const auto route = json_text(item, "route");
-      out << "- " << json_text(item, "sourcePath") << ": " << json_text(item, "reason")
+      const auto route = contract::terminal_safe(json_text(item, "route"));
+      out << "- " << contract::terminal_safe(json_text(item, "sourcePath")) << ": " << contract::terminal_safe(json_text(item, "reason"))
           << (route.empty() ? "" : " (" + route + ")") << "\n";
     }
   }
@@ -1078,14 +1078,14 @@ std::string format_server_failure(const HttpResponse& response) {
 
     if (response.body.contains("error") && response.body["error"].is_object()
         && response.body["error"].contains("message") && response.body["error"]["message"].is_string()) {
-      return response.body["error"]["message"].get<std::string>() + "\n" + details;
+      return contract::terminal_safe(response.body["error"]["message"].get<std::string>()) + "\n" + details;
     }
 
     if (response.body.contains("errors") && response.body["errors"].is_array()) {
       std::vector<std::string> messages;
       for (const auto& error : response.body["errors"]) {
         if (error.is_object() && error.contains("message") && error["message"].is_string()) {
-          messages.push_back(error["message"].get<std::string>());
+          messages.push_back(contract::terminal_safe(error["message"].get<std::string>()));
         }
       }
 
@@ -1104,7 +1104,12 @@ std::string format_server_failure(const HttpResponse& response) {
   if (!text.empty()) {
     std::ostringstream out;
     out << "Sync request failed with HTTP status " << response.status << ".\n\n";
-    out << "Response body:\n" << text << "\n";
+    // Line by line, so the body keeps its shape but never sends control sequences.
+    std::istringstream lines{text};
+    out << "Response body:\n";
+    for (std::string line; std::getline(lines, line);) {
+      out << contract::terminal_safe(line) << "\n";
+    }
     return out.str();
   }
 
@@ -1907,7 +1912,10 @@ json build_manifest(
   const std::optional<json>& checks = std::nullopt
 ) {
   json manifest = json::object();
-  manifest["version"] = 1;
+  // Version 2 marks a request that requires strict checks: servers that predate sync
+  // diagnostics reject it before doing anything (contracts/README.md, "Sync checks").
+  const auto strict = checks && checks->contains("strict") && (*checks)["strict"].is_boolean() && (*checks)["strict"].get<bool>();
+  manifest["version"] = strict ? 2 : 1;
   manifest["source"] = source_to_json(source_id, options);
   if (package.project) {
     manifest["project"] = *package.project;
@@ -2598,8 +2606,32 @@ std::optional<json> checks_for(const SyncEndpointOptions& remote) {
 }
 
 constexpr std::string_view kDiagnosticsUnavailableMessage =
-  "The server did not report Markdown diagnostics: it predates sync diagnostics (payload-markdown-docs < 1.4.0), "
-  "so --strict could not be enforced.";
+  "The server did not report Markdown diagnostics, so --strict could not be enforced.";
+
+constexpr std::string_view kStrictRefusedMessage =
+  "The server predates sync diagnostics (payload-markdown-docs < 1.4.0) and refused the strict request "
+  "(manifest version 2) before doing anything: nothing was written. Upgrade payload-markdown-docs on the "
+  "server, or run without --strict.";
+
+// An older server's answer to a strict request: invalid_manifest with an invalid_version issue.
+bool is_strict_refusal(const HttpResponse& response) {
+  if (!response.has_json || !response.body.is_object() || !response.body.contains("error") || !response.body["error"].is_object()) {
+    return false;
+  }
+
+  const auto& error = response.body["error"];
+  if (json_text(error, "code") != "invalid_manifest" || !error.contains("issues") || !error["issues"].is_array()) {
+    return false;
+  }
+
+  for (const auto& issue_json : error["issues"]) {
+    if (json_text(issue_json, "code") == "invalid_version") {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 std::string plural(long long count, std::string_view word) {
   return std::to_string(count) + " " + std::string{word} + (count == 1 ? "" : "s");
@@ -2607,12 +2639,16 @@ std::string plural(long long count, std::string_view word) {
 
 // The diagnostics section of plan/push output: a summary line, then one
 // `path:line:col severity code message` line per finding, grouped by file.
-std::string format_diagnostics_section(const std::optional<contract::DiagnosticsReport>& report, bool strict_requested) {
+std::string format_diagnostics_section(
+  const std::optional<contract::DiagnosticsReport>& report,
+  bool strict_requested,
+  bool checks_requested
+) {
   std::ostringstream out;
 
   if (!report) {
     // Older servers: mentioned only when checks were asked for (the --strict error says more).
-    if (strict_requested) {
+    if (strict_requested || checks_requested) {
       out << "Diagnostics: not reported (server predates sync diagnostics, payload-markdown-docs < 1.4.0)\n";
     }
     return out.str();
@@ -2640,7 +2676,12 @@ std::string format_diagnostics_section(const std::optional<contract::Diagnostics
     out << "Diagnostics: " << (joined.empty() ? std::string{"none"} : joined) << " ("
         << (report->scope == "full" ? "full check" : "changed pages") << ", "
         << report->pages_checked << " of " << plural(report->pages_total, "page") << " checked"
+        << (report->pages_unchecked > 0 ? ", " + std::to_string(report->pages_unchecked) + " not checked (render budget)" : "")
         << (report->status == "failed" ? ", check failed" : "") << ")\n";
+  }
+
+  for (const auto& ignored : report->ignored) {
+    out << "Ignored by the server: " << contract::terminal_safe(ignored) << "\n";
   }
 
   if (report->strict || strict_requested) {
@@ -3155,11 +3196,16 @@ CommandResult run_remote_sync(const DocsCommandOptions& docs, const SyncEndpoint
       notices += kProjectNotAcknowledgedWarning;
     }
 
-    // ... and `checks` too: with --strict, a sync to such a server was written unchecked.
+    // Strict requests use manifest version 2, which older servers refuse before doing anything.
+    const auto strict_refused = remote.strict && !response_ok && is_strict_refusal(response);
+
+    if (strict_refused) {
+      notices += "Error: " + std::string{kStrictRefusedMessage} + "\n";
+    }
+
+    // A server that accepted a strict request but sent no diagnostics (should not happen).
     if (diagnostics_unavailable) {
-      notices += "Error: " + std::string{kDiagnosticsUnavailableMessage}
-        + (mode == "sync" ? " The sync WAS applied without checks." : " Nothing was written (dry run).")
-        + " Upgrade payload-markdown-docs on the server.\n";
+      notices += "Error: " + std::string{kDiagnosticsUnavailableMessage} + "\n";
     }
 
     if (docs.print_json) {
@@ -3186,11 +3232,14 @@ CommandResult run_remote_sync(const DocsCommandOptions& docs, const SyncEndpoint
         }
       }
 
-      if (diagnostics_unavailable) {
+      if (diagnostics_unavailable || strict_refused) {
         if (!output.contains("warnings")) {
           output["warnings"] = json::array();
         }
-        output["warnings"].push_back(issue_to_json(issue("diagnostics_unavailable", std::string{kDiagnosticsUnavailableMessage})));
+        output["warnings"].push_back(issue_to_json(issue(
+          "diagnostics_unavailable",
+          std::string{strict_refused ? kStrictRefusedMessage : kDiagnosticsUnavailableMessage}
+        )));
       }
 
       // The server's report as sent (null from servers before 1.4), and the verdict.
@@ -3220,14 +3269,14 @@ CommandResult run_remote_sync(const DocsCommandOptions& docs, const SyncEndpoint
 
         return {
           .exit_code = 1,
-          .stderr_text = notices + (message.empty() ? "Sync request failed with HTTP status " + std::to_string(response.status) + "." : message)
-            + "\n\n" + format_diagnostics_section(diagnostics, remote.strict),
+          .stderr_text = notices + (message.empty() ? "Sync request failed with HTTP status " + std::to_string(response.status) + "." : contract::terminal_safe(message))
+            + "\n\n" + format_diagnostics_section(diagnostics, remote.strict, remote.full_check),
         };
       }
 
       return {
         .exit_code = 1,
-        .stderr_text = notices + format_server_failure(response),
+        .stderr_text = notices + (strict_refused ? std::string{} : format_server_failure(response)),
       };
     }
 
@@ -3279,7 +3328,7 @@ CommandResult run_remote_sync(const DocsCommandOptions& docs, const SyncEndpoint
       out << "Project metadata: not synchronized (server too old)\n";
     }
 
-    if (const auto section = format_diagnostics_section(diagnostics, remote.strict || remote.full_check); !section.empty()) {
+    if (const auto section = format_diagnostics_section(diagnostics, remote.strict, remote.full_check); !section.empty()) {
       out << "\n" << section;
     }
 

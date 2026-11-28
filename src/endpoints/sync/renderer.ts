@@ -25,7 +25,13 @@ export type PayloadMarkdownRenderModule = {
   } & Record<string, unknown>>
 }
 
+export type PayloadMarkdownRenderLoad =
+  | { error: unknown; firstFailure: boolean; ok: false }
+  /** `firstFailure` is true only for the first request that sees the failure (log it once). */
+  | { module: PayloadMarkdownRenderModule; ok: true }
+
 let loaded: Promise<PayloadMarkdownRenderModule> | undefined
+let failureSeen = false
 
 const isRenderModule = (value: unknown): value is PayloadMarkdownRenderModule =>
   typeof value === 'object' &&
@@ -65,11 +71,20 @@ const load = async (): Promise<PayloadMarkdownRenderModule> => {
   }
 }
 
-export const loadPayloadMarkdownRender = (): Promise<PayloadMarkdownRenderModule> => {
-  loaded ??= load().catch((error: unknown) => {
-    loaded = undefined
-    throw error
-  })
+/**
+ * Loads the renderer once per process. A failed load is cached too: the package does not
+ * appear without a restart, so later requests report it without retrying or logging again.
+ */
+export const loadPayloadMarkdownRender = async (): Promise<PayloadMarkdownRenderLoad> => {
+  loaded ??= load()
 
-  return loaded
+  try {
+    return { module: await loaded, ok: true }
+  } catch (error) {
+    const firstFailure = !failureSeen
+
+    failureSeen = true
+
+    return { error, firstFailure, ok: false }
+  }
 }

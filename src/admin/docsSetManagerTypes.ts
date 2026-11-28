@@ -24,7 +24,7 @@ export type DocsSetManagerDiagnostics = {
     severity: string
     source: string
   }>
-  pages: { checked: number; total: number }
+  pages: { checked: number; total: number; unchecked: number }
   scope: string
   status: string
   strict: boolean

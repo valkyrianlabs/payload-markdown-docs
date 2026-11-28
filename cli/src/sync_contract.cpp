@@ -2611,8 +2611,18 @@ ValidationResult validate_manifest(const json& manifest, const ValidationOptions
     return result;
   }
 
-  if (!manifest.contains("version") || !manifest["version"].is_number() || manifest["version"].get<double>() != 1.0) {
-    result.issues.push_back(make_issue("invalid_version", "Manifest version must be 1."));
+  // Version 2 marks a request that requires strict checks (src/sync/validate.ts).
+  const auto version = manifest.contains("version") && manifest["version"].is_number()
+    ? std::optional<double>{manifest["version"].get<double>()}
+    : std::nullopt;
+  const auto requires_strict = version && *version == 2.0;
+
+  if (!version || (*version != 1.0 && !requires_strict)) {
+    result.issues.push_back(make_issue("invalid_version", "Manifest version must be 1 (or 2 with checks.strict: true)."));
+  } else if (requires_strict
+      && !(manifest.contains("checks") && manifest["checks"].is_object() && manifest["checks"].contains("strict")
+        && manifest["checks"]["strict"].is_boolean() && manifest["checks"]["strict"].get<bool>())) {
+    result.issues.push_back(make_issue("invalid_version", "Manifest version 2 requires checks.strict: true."));
   }
 
   const auto source_id = manifest.contains("source") ? string_member(manifest["source"], "id") : std::nullopt;
@@ -2920,6 +2930,15 @@ std::optional<DiagnosticsReport> parse_diagnostics_report(const json& response_b
   if (diagnostics.contains("pages") && diagnostics["pages"].is_object()) {
     report.pages_checked = diagnostic_integer(diagnostics["pages"], "checked").value_or(0);
     report.pages_total = diagnostic_integer(diagnostics["pages"], "total").value_or(0);
+    report.pages_unchecked = diagnostic_integer(diagnostics["pages"], "unchecked").value_or(0);
+  }
+
+  if (diagnostics.contains("ignored") && diagnostics["ignored"].is_array()) {
+    for (const auto& entry : diagnostics["ignored"]) {
+      if (entry.is_string()) {
+        report.ignored.push_back(entry.get<std::string>());
+      }
+    }
   }
 
   report.omitted = diagnostic_integer(diagnostics, "omitted").value_or(0);
@@ -2950,6 +2969,30 @@ std::optional<DiagnosticsReport> parse_diagnostics_report(const json& response_b
   return report;
 }
 
+std::string terminal_safe(std::string_view text) {
+  std::string out;
+  out.reserve(text.size());
+
+  for (std::size_t index = 0; index < text.size(); ++index) {
+    const auto byte = static_cast<unsigned char>(text[index]);
+
+    if (byte == '\t' || byte == '\n' || byte == '\r') {
+      out += ' ';
+    } else if (byte < 0x20 || byte == 0x7F) {
+      out += '?';
+    } else if (byte == 0xC2 && index + 1 < text.size()
+        && static_cast<unsigned char>(text[index + 1]) >= 0x80 && static_cast<unsigned char>(text[index + 1]) <= 0x9F) {
+      // U+0080..U+009F (C1 controls, such as the one-byte CSI) in UTF-8.
+      out += '?';
+      ++index;
+    } else {
+      out += static_cast<char>(byte);
+    }
+  }
+
+  return out;
+}
+
 std::string format_diagnostic(const DiagnosticItem& item) {
   std::string place = item.path.value_or("(docs set)");
 
@@ -2961,7 +3004,7 @@ std::string format_diagnostic(const DiagnosticItem& item) {
     }
   }
 
-  return place + " " + item.severity + " " + item.code.value_or(item.source) + " " + item.message;
+  return terminal_safe(place + " " + item.severity + " " + item.code.value_or(item.source) + " " + item.message);
 }
 
 bool diagnostics_failed(const std::optional<DiagnosticsReport>& report, bool strict_requested) {

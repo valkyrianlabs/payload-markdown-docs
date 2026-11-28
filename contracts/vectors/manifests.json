@@ -2309,6 +2309,111 @@
         ],
         "warnings": []
       }
+    },
+    {
+      "name": "version 2 requires strict checks: accepted with checks.strict",
+      "manifest": {
+        "version": 2,
+        "source": {
+          "id": "main-docs"
+        },
+        "files": [
+          {
+            "content": "# Home\n",
+            "path": "index.md",
+            "sha256": "7d48eefbcff2495cc4b0cd99ea783bbc46184d78af064c56e1a7dc7ae9dba3aa"
+          }
+        ],
+        "checks": {
+          "strict": true
+        }
+      },
+      "options": {
+        "routeBase": "/main-docs",
+        "assetRouteBase": "/plugins/main-docs"
+      },
+      "expect": {
+        "ok": true,
+        "issues": [],
+        "warnings": [],
+        "files": [
+          {
+            "path": "index.md",
+            "route": "/main-docs",
+            "title": "Home"
+          }
+        ],
+        "assets": [],
+        "routeCollisions": [],
+        "checks": {
+          "full": false,
+          "strict": true
+        }
+      }
+    },
+    {
+      "name": "version 2 with checks.strict false is invalid",
+      "manifest": {
+        "version": 2,
+        "source": {
+          "id": "main-docs"
+        },
+        "files": [
+          {
+            "content": "# Home\n",
+            "path": "index.md",
+            "sha256": "7d48eefbcff2495cc4b0cd99ea783bbc46184d78af064c56e1a7dc7ae9dba3aa"
+          }
+        ],
+        "checks": {
+          "strict": false
+        }
+      },
+      "options": {
+        "routeBase": "/main-docs",
+        "assetRouteBase": "/plugins/main-docs"
+      },
+      "expect": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "invalid_version"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "version 3 is invalid",
+      "manifest": {
+        "version": 3,
+        "source": {
+          "id": "main-docs"
+        },
+        "files": [
+          {
+            "content": "# Home\n",
+            "path": "index.md",
+            "sha256": "7d48eefbcff2495cc4b0cd99ea783bbc46184d78af064c56e1a7dc7ae9dba3aa"
+          }
+        ],
+        "checks": {
+          "strict": true
+        }
+      },
+      "options": {
+        "routeBase": "/main-docs",
+        "assetRouteBase": "/plugins/main-docs"
+      },
+      "expect": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "invalid_version"
+          }
+        ],
+        "warnings": []
+      }
     }
   ]
 }

@@ -52,7 +52,12 @@ export type DocsManifest = {
   project?: DocsProjectMetadata
   publish?: boolean
   source: DocsManifestSource
-  version: 1
+  /**
+   * 1, or 2 for requests that require strict checks (`checks.strict: true`): servers that
+   * predate sync diagnostics reject version 2 before doing anything, so a strict sync can never
+   * be applied unchecked.
+   */
+  version: 1 | 2
 }
 
 export type ValidatedDocsManifestFile = {
@@ -85,7 +90,7 @@ export type ValidatedDocsManifest = {
   project?: DocsProjectMetadata
   publish: boolean
   source: DocsManifestSource
-  version: 1
+  version: 1 | 2
 }
 
 export type DocsManifestInputFile = {

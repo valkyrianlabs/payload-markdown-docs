@@ -212,6 +212,11 @@ byte-identical to older clients'. Older servers ignore it (they accept unknown m
 - Unknown keys are dropped with an `unknown_checks_field` warning (path `checks.<key>`), so newer
   clients can add checks without breaking older servers.
 - In whole-manifest validation, `checks` is validated after `project`.
+- `version` is `1`, or `2` when the request requires strict checks: a version 2 manifest must
+  have `checks.strict: true` (otherwise `invalid_version`). Servers that predate sync diagnostics
+  accept only version 1 and answer version 2 with `invalid_manifest` / `invalid_version` before
+  any database access, so a strict request can never be applied unchecked, whatever the
+  credentials. `pmdocs` sends version 2 exactly when it sends `checks.strict: true`.
 
 ### Sync diagnostics
 
@@ -234,7 +239,7 @@ strict sync (`diagnostics_failed`, HTTP 422) carries it next to `error`.
     }
   ],
   "omitted": 0,
-  "pages": { "checked": 2, "total": 5 },
+  "pages": { "checked": 2, "total": 5, "unchecked": 0 },
   "passed": true,
   "scope": "changed",
   "status": "checked",
@@ -245,7 +250,7 @@ strict sync (`diagnostics_failed`, HTTP 422) carries it next to `error`.
 
 - Items come from payload-markdown's renderer (its `source` and `code`, unchanged), from pmdocs
   link checks (`source: "link"`, `broken_link`, `broken_anchor`) and from the check itself
-  (`source: "sync"`: `diagnostics_failed`, `diagnostics_unavailable`, `diagnostics_disabled`).
+  (`source: "sync"`, codes below).
   pmdocs never validates directives itself.
 - `line`/`column` are 1-based positions in the source file, frontmatter included. Optional keys
   (`code`, `column`, `line`, `path`) are omitted when unknown; `path` is absent for findings about
@@ -254,10 +259,17 @@ strict sync (`diagnostics_failed`, HTTP 422) carries it next to `error`.
   positions first) and report order, and capped at 1,000 (`omitted` counts the rest; `counts`
   always cover everything).
 - `passed` is false exactly when `strict` is true and a warning or error exists. Info never fails.
+- Messages are capped at 300 code points (the last one an ellipsis).
+- `pages.unchecked`: pages in scope that the render budget left unchecked (with a
+  `check_budget_exhausted` item, an error under strict checks). `ignored` (optional): requested
+  checks the server did not honour, such as `checks.full` from a pull-request token.
+- Sync item codes: `page_not_rendered`, `link_check_failed`, `check_budget_exhausted`,
+  `full_check_ignored`, `diagnostics_unavailable`, `diagnostics_disabled`.
 - `status`: `checked`, `disabled` (`sync.diagnostics: false`) or `failed` (the check could not
   run; see `items`). `scope`: `changed` or `full`.
 - One line per item: `path:line:col severity code message`, with `:col` only after a line,
-  `:line` only when known, `(docs set)` for a missing path and `source` for a missing code.
+  `:line` only when known, `(docs set)` for a missing path and `source` for a missing code. Before
+  printing, C0 and C1 control characters (ESC included) become `?`, tab, CR and LF a space.
 - Readers ignore unknown keys, treat an unknown severity as `warning` and skip items without a
   string `message`, so newer servers can add fields.
 - `pmdocs` fails a command (exit 1) when `passed` is false, or when `--strict` was given and the

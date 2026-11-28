@@ -176,6 +176,18 @@ export type PayloadMarkdownDocsSyncConfig = {
 
 export type PayloadMarkdownDocsSyncDiagnosticsConfig = {
   /**
+   * Accept `pmdocs --full-check` (`checks.full`) from GitHub OIDC pull-request tokens. Off by
+   * default: a pull request could otherwise make every request render the whole docs set. The
+   * request is answered as usual and the response lists `checks.full` under `ignored`.
+   */
+  allowFullCheckFromPullRequests?: boolean
+  /**
+   * Limits per sync request. Changed pages are rendered first; pages left when the budget runs
+   * out are reported as unchecked (`pages.unchecked`), and under strict checks that fails the
+   * sync. Diagnostics runs of one server process execute one at a time.
+   */
+  budget?: PayloadMarkdownDocsSyncDiagnosticsBudget
+  /**
    * Renderer options your docs pages pass to `PayloadMarkdownDocsPage`, so sync checks see what
    * readers see. Plugin and collection defaults from `payloadMarkdown()` apply without this.
    */
@@ -209,4 +221,11 @@ export type PayloadMarkdownDocsRendererOptions = {
   rendererProps?: Record<string, unknown>
   /** Directive themes (`MarkdownRendererProps['themes']`). */
   themes?: Record<string, unknown>
+}
+
+export type PayloadMarkdownDocsSyncDiagnosticsBudget = {
+  /** Most pages rendered per request (anchor lookups included). Default 500. */
+  maxPages?: number
+  /** Most time spent rendering per request, in milliseconds. Default 15000. */
+  maxRenderMs?: number
 }

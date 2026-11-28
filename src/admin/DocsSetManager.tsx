@@ -664,6 +664,7 @@ const SyncDiagnostics = ({
         {diagnostics.scope === 'full'
           ? `All ${plural(diagnostics.pages.total, 'page')} checked`
           : `${diagnostics.pages.checked} of ${plural(diagnostics.pages.total, 'page')} checked (changed pages)`}
+        {diagnostics.pages.unchecked > 0 ? `, ${diagnostics.pages.unchecked} not checked (render budget)` : ''}
         {diagnostics.strict ? ', strict' : ''}
       </span>
     </div>
