@@ -3021,7 +3021,8 @@ describe('sync diagnostics (payload-markdown renderer, links and anchors)', () =
         code: 'unknown-theme',
         column: 1,
         line: 7,
-        message: expect.stringContaining('Unknown theme "warning" on "callout"'),
+        // The wording is payload-markdown's (it changes between versions); only its subject is pinned.
+        message: expect.stringMatching(/"warning"/),
         path: 'index.md',
         severity: 'warning',
         source: 'theme',
