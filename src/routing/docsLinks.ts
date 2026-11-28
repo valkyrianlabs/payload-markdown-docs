@@ -15,7 +15,24 @@ export type DocsLinkDocsSet = {
   routeMode: 'docs-root' | 'product-nested'
 }
 
-const isExternalHref = (href: string): boolean =>
+/** Options of `rewritePayloadMarkdownDocsLinks`. */
+export type RewritePayloadMarkdownDocsLinksOptions = {
+  /** The page being rendered; relative links resolve from its source directory. */
+  doc?: DocsLinkSourceDoc
+  docsSet: DocsLinkDocsSet
+  markdown: string
+}
+
+/** One link destination the rewriter saw: as written, as rewritten, and its 0-based line. */
+export type DocsLinkRewrite = {
+  href: string
+  line: number
+  rewritten: string
+}
+
+type RecordRewrite = (href: string, rewritten: string) => void
+
+export const isExternalHref = (href: string): boolean =>
   /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')
 
 const splitHrefPath = (href: string): { path: string; suffix: string } => {
@@ -93,7 +110,7 @@ const getRouteSuffix = ({
   return route.slice(baseRoute.length + 1)
 }
 
-const rewriteDocsHref = ({
+export const rewriteDocsHref = ({
   doc,
   docsSet,
   href,
@@ -164,10 +181,12 @@ const rewriteMarkdownLinkDestination = ({
   destination,
   doc,
   docsSet,
+  record,
 }: {
   destination: string
   doc?: DocsLinkSourceDoc
   docsSet: DocsLinkDocsSet
+  record?: RecordRewrite
 }): string => {
   const isAngleWrapped = destination.startsWith('<') && destination.endsWith('>')
   const href = isAngleWrapped ? destination.slice(1, -1) : destination
@@ -177,6 +196,8 @@ const rewriteMarkdownLinkDestination = ({
     href,
   })
 
+  record?.(href, rewrittenHref)
+
   return isAngleWrapped ? `<${rewrittenHref}>` : rewrittenHref
 }
 
@@ -184,10 +205,12 @@ const rewriteMarkdownTextLinks = ({
   doc,
   docsSet,
   line,
+  record,
 }: {
   doc?: DocsLinkSourceDoc
   docsSet: DocsLinkDocsSet
   line: string
+  record?: RecordRewrite
 }): string =>
   line
     .replace(
@@ -201,6 +224,7 @@ const rewriteMarkdownTextLinks = ({
           destination: href,
           doc,
           docsSet,
+          record,
         })}${rest ?? ''})`
       },
     )
@@ -215,6 +239,7 @@ const rewriteMarkdownTextLinks = ({
           destination: href,
           doc,
           docsSet,
+          record,
         })}${rest ?? ''}`
       },
     )
@@ -224,6 +249,8 @@ const rewriteMarkdownTextLinks = ({
         docsSet,
         href,
       })
+
+      record?.(href, rewrittenHref)
 
       return `href=${quote}${rewrittenHref}${quote}`
     })
@@ -236,13 +263,15 @@ const rewriteMarkdownLineLinks = ({
   doc,
   docsSet,
   line,
+  record,
 }: {
   doc?: DocsLinkSourceDoc
   docsSet: DocsLinkDocsSet
   line: string
+  record?: RecordRewrite
 }): string => {
   if (!line.includes('`')) {
-    return rewriteMarkdownTextLinks({ doc, docsSet, line })
+    return rewriteMarkdownTextLinks({ doc, docsSet, line, record })
   }
 
   let output = ''
@@ -278,31 +307,26 @@ const rewriteMarkdownLineLinks = ({
       continue
     }
 
-    output += rewriteMarkdownTextLinks({ doc, docsSet, line: line.slice(textStart, index) })
+    output += rewriteMarkdownTextLinks({ doc, docsSet, line: line.slice(textStart, index), record })
     output += line.slice(index, closeIndex + run.length)
     index = closeIndex + run.length
     textStart = index
   }
 
-  return output + rewriteMarkdownTextLinks({ doc, docsSet, line: line.slice(textStart) })
+  return output + rewriteMarkdownTextLinks({ doc, docsSet, line: line.slice(textStart), record })
 }
 
-export const rewritePayloadMarkdownDocsLinks = ({
-  doc,
-  docsSet,
-  markdown,
-}: {
-  doc?: DocsLinkSourceDoc
-  docsSet: DocsLinkDocsSet
-  markdown: string
-}): string => {
+const rewriteLinks = (
+  { doc, docsSet, markdown }: RewritePayloadMarkdownDocsLinksOptions,
+  onRewrite?: (rewrite: DocsLinkRewrite) => void,
+): string => {
   // CommonMark fences: an opening run of 3+ backticks or tildes; the block closes only on a run of
   // the same character that is at least as long, with nothing but whitespace after it.
   let fence: { char: string; length: number } | undefined
 
   return markdown
     .split('\n')
-    .map((line) => {
+    .map((line, lineIndex) => {
       const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line)
       const fenceInfo = fenceMatch ? line.slice(fenceMatch[0].length) : ''
 
@@ -329,8 +353,31 @@ export const rewritePayloadMarkdownDocsLinks = ({
         doc,
         docsSet,
         line,
+        record: onRewrite
+          ? (href, rewritten) => onRewrite({ href, line: lineIndex, rewritten })
+          : undefined,
       })
     })
     .join('\n')
 }
 
+/**
+ * Rewrites relative and docs-root Markdown links to their docs routes, the way docs pages render
+ * them: `./guide/install.md#step` from `index.md` becomes `<routeBase>/guide/install#step`.
+ * Fenced code and code spans are left alone; external URLs and images are never changed.
+ */
+export const rewritePayloadMarkdownDocsLinks = (options: RewritePayloadMarkdownDocsLinksOptions): string =>
+  rewriteLinks(options)
+
+/**
+ * Like `rewritePayloadMarkdownDocsLinks`, and also lists every destination it rewrote (sync link
+ * checks use it to name the link as written and its line).
+ */
+export const rewritePayloadMarkdownDocsLinksWithMap = (
+  options: RewritePayloadMarkdownDocsLinksOptions,
+): { markdown: string; rewrites: DocsLinkRewrite[] } => {
+  const rewrites: DocsLinkRewrite[] = []
+  const markdown = rewriteLinks(options, (rewrite) => rewrites.push(rewrite))
+
+  return { markdown, rewrites }
+}

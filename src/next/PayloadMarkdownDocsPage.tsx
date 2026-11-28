@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 
+import type { PayloadMarkdownDocsRendererOptions } from '../types.js'
 import type {
   PayloadMarkdownDocsHeroImage,
   PayloadMarkdownDocsSidebarItem,
@@ -9,6 +10,7 @@ import type {
 } from './types.js'
 
 import { DEFAULT_DOCS_COLLECTION_SLUG } from '../constants.js'
+import { toMarkdownRendererOptions } from '../rendererOptions.js'
 import { rewritePayloadMarkdownDocsLinks } from '../routing/docsLinks.js'
 import { loadPayloadMarkdownServer } from './payloadMarkdownServer.js'
 
@@ -18,7 +20,7 @@ export type PayloadMarkdownDocsPageProps = {
   collectionSlug?: string
   renderSidebar?: boolean
   resolved: ResolvedPayloadMarkdownDocsRoute
-}
+} & PayloadMarkdownDocsRendererOptions
 
 const cx = (...values: (false | null | string | undefined)[]): string =>
   values.filter(Boolean).join(' ')
@@ -90,11 +92,13 @@ const renderMarkdown = async ({
   doc,
   docsSet,
   markdown,
+  renderer,
 }: {
   collectionSlug: string
   doc?: ResolvedPayloadMarkdownDocsRecord
   docsSet: ResolvedPayloadMarkdownDocsSet
   markdown?: string
+  renderer: PayloadMarkdownDocsRendererOptions
 }): Promise<ReactNode> => {
   if (!markdown?.trim()) {
     return null
@@ -105,15 +109,17 @@ const renderMarkdown = async ({
   return MarkdownRenderer({
     className: 'min-w-0',
     collectionSlug,
+    scope: 'field',
+    size: 'md',
+    variant: 'docs',
+    wrapperClassName: 'min-w-0',
+    // Typed loosely (either payload-markdown package name may be installed); forwarded as is.
+    ...(toMarkdownRendererOptions(renderer) as object),
     markdown: rewritePayloadMarkdownDocsLinks({
       doc,
       docsSet,
       markdown,
     }),
-    scope: 'field',
-    size: 'md',
-    variant: 'docs',
-    wrapperClassName: 'min-w-0',
   })
 }
 
@@ -188,9 +194,14 @@ const DocsHero = ({
 }
 
 export const PayloadMarkdownDocsPage = async ({
+  code,
   collectionSlug = DEFAULT_DOCS_COLLECTION_SLUG,
+  overrides,
+  palettes,
+  rendererProps,
   renderSidebar = true,
   resolved,
+  themes,
 }: PayloadMarkdownDocsPageProps) => {
   if (resolved.type === 'docsGroupIndex') {
     return (
@@ -277,6 +288,7 @@ export const PayloadMarkdownDocsPage = async ({
     doc: resolved.doc,
     docsSet: resolved.docsSet,
     markdown: resolved.doc?.content,
+    renderer: { code, overrides, palettes, rendererProps, themes },
   })
   const hasHero = Boolean(resolved.doc?.heroImage)
   const hasSidebar = renderSidebar && resolved.sidebar.length > 0

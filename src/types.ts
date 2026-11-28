@@ -170,3 +170,27 @@ export type PayloadMarkdownDocsSyncRevalidateConfig = {
   paths?: boolean
   tags?: string[]
 }
+
+/**
+ * payload-markdown renderer options forwarded to its `MarkdownRenderer` (docs pages) and to the
+ * headless `renderMarkdown` (sync diagnostics). They are the same options payload-markdown
+ * documents for `MarkdownRendererProps`; they are typed loosely here because the app may install
+ * payload-markdown under either package name. Pass the same object to `PayloadMarkdownDocsPage`
+ * and to `sync.diagnostics.renderer` so sync checks see what readers see.
+ */
+export type PayloadMarkdownDocsRendererOptions = {
+  /** Code block options (`MarkdownRendererProps['code']`). */
+  code?: Record<string, unknown>
+  /** Highest-precedence render config layer (`MarkdownRendererProps['overrides']`). */
+  overrides?: Record<string, unknown>
+  /** Named colour palettes (`MarkdownRendererProps['palettes']`). */
+  palettes?: unknown
+  /**
+   * Any other `MarkdownRendererProps` (for example `icons`, `colorScheme`, `className` or a
+   * prop a later payload-markdown adds), forwarded as is. `markdown` is always the page's.
+   * The named options above win over the same keys here.
+   */
+  rendererProps?: Record<string, unknown>
+  /** Directive themes (`MarkdownRendererProps['themes']`). */
+  themes?: Record<string, unknown>
+}
