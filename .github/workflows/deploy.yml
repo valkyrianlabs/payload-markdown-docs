@@ -60,8 +60,14 @@ jobs:
         run: |
           vlr check
           vlr version check
-          vlr release-title --staged
-          vlr release-body --staged > /dev/null
+          # Right after a release is recorded nothing is staged yet; previewing the staged notes
+          # would fail every run on main until the next change stages some.
+          if vlr status --json | node -e 'const s = JSON.parse(require("fs").readFileSync(0, "utf8")).staged; process.exit(s.release_notes || s.fragments.length ? 0 : 1)'; then
+            vlr release-title --staged
+            vlr release-body --staged > /dev/null
+          else
+            echo "No release notes staged yet; skipping the staged preview."
+          fi
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --prefer-offline --unsafe-perm
