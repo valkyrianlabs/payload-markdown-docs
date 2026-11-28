@@ -2880,6 +2880,94 @@ ValidationResult validate_manifest(const json& manifest, const ValidationOptions
   return result;
 }
 
+// ------------------------------------------------------------------ sync diagnostics
+
+namespace {
+
+std::optional<std::string> diagnostic_string(const json& object, const char* key) {
+  if (object.contains(key) && object[key].is_string() && !object[key].get<std::string>().empty()) {
+    return object[key].get<std::string>();
+  }
+
+  return std::nullopt;
+}
+
+std::optional<long long> diagnostic_integer(const json& object, const char* key) {
+  if (object.contains(key) && object[key].is_number_integer()) {
+    return object[key].get<long long>();
+  }
+
+  return std::nullopt;
+}
+
+} // namespace
+
+std::optional<DiagnosticsReport> parse_diagnostics_report(const json& response_body) {
+  if (!response_body.is_object() || !response_body.contains("diagnostics") || !response_body["diagnostics"].is_object()) {
+    return std::nullopt;
+  }
+
+  const auto& diagnostics = response_body["diagnostics"];
+  DiagnosticsReport report;
+
+  if (diagnostics.contains("counts") && diagnostics["counts"].is_object()) {
+    const auto& counts = diagnostics["counts"];
+    report.errors = diagnostic_integer(counts, "error").value_or(0);
+    report.warnings = diagnostic_integer(counts, "warning").value_or(0);
+    report.infos = diagnostic_integer(counts, "info").value_or(0);
+  }
+
+  if (diagnostics.contains("pages") && diagnostics["pages"].is_object()) {
+    report.pages_checked = diagnostic_integer(diagnostics["pages"], "checked").value_or(0);
+    report.pages_total = diagnostic_integer(diagnostics["pages"], "total").value_or(0);
+  }
+
+  report.omitted = diagnostic_integer(diagnostics, "omitted").value_or(0);
+  report.passed = !(diagnostics.contains("passed") && diagnostics["passed"].is_boolean() && !diagnostics["passed"].get<bool>());
+  report.scope = diagnostic_string(diagnostics, "scope").value_or("changed");
+  report.status = diagnostic_string(diagnostics, "status").value_or("checked");
+  report.strict = diagnostics.contains("strict") && diagnostics["strict"].is_boolean() && diagnostics["strict"].get<bool>();
+
+  if (diagnostics.contains("items") && diagnostics["items"].is_array()) {
+    for (const auto& entry : diagnostics["items"]) {
+      if (!entry.is_object() || !entry.contains("message") || !entry["message"].is_string()) {
+        continue;
+      }
+
+      DiagnosticItem item;
+      item.code = diagnostic_string(entry, "code");
+      item.column = diagnostic_integer(entry, "column");
+      item.line = diagnostic_integer(entry, "line");
+      item.message = entry["message"].get<std::string>();
+      item.path = diagnostic_string(entry, "path");
+      const auto severity = diagnostic_string(entry, "severity").value_or("warning");
+      item.severity = severity == "error" || severity == "info" ? severity : "warning";
+      item.source = diagnostic_string(entry, "source").value_or("render");
+      report.items.push_back(std::move(item));
+    }
+  }
+
+  return report;
+}
+
+std::string format_diagnostic(const DiagnosticItem& item) {
+  std::string place = item.path.value_or("(docs set)");
+
+  if (item.line) {
+    place += ":" + std::to_string(*item.line);
+
+    if (item.column) {
+      place += ":" + std::to_string(*item.column);
+    }
+  }
+
+  return place + " " + item.severity + " " + item.code.value_or(item.source) + " " + item.message;
+}
+
+bool diagnostics_failed(const std::optional<DiagnosticsReport>& report, bool strict_requested) {
+  return report ? !report->passed : strict_requested;
+}
+
 // src/sync/routeCollisions.ts findManifestRouteCollisions
 std::vector<RouteCollision> find_route_collisions(const ValidationResult& validation) {
   struct Entry {

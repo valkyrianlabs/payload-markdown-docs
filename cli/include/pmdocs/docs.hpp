@@ -43,7 +43,22 @@ struct DocsCommandOptions {
   bool no_skills = false;
 };
 
-struct PlanCommandOptions : DocsCommandOptions {
+// The sync endpoint and its credentials: push, and plan with --endpoint (a server dry run).
+struct SyncEndpointOptions {
+  bool allow_insecure_http = false;
+  std::string endpoint;
+  // --full-check: the server checks every page, not only created and changed ones.
+  bool full_check = false;
+  bool github_oidc = false;
+  std::optional<std::string> key_id;
+  std::optional<std::string> oidc_token_env;
+  std::optional<std::string> private_key_env;
+  std::optional<std::filesystem::path> private_key_file;
+  // --strict: warning-or-worse diagnostics fail plan and make the server reject push.
+  bool strict = false;
+};
+
+struct PlanCommandOptions : DocsCommandOptions, SyncEndpointOptions {
   std::optional<std::string> delete_behavior;
   std::optional<std::string> existing_assets_path;
   bool publish = false;
@@ -65,16 +80,9 @@ struct SignedDocsRequest {
   std::map<std::string, std::string> headers;
 };
 
-struct PushCommandOptions : DocsCommandOptions {
-  bool allow_insecure_http = false;
+struct PushCommandOptions : DocsCommandOptions, SyncEndpointOptions {
   std::optional<std::string> delete_behavior;
   bool dry_run = false;
-  std::string endpoint;
-  bool github_oidc = false;
-  std::optional<std::string> key_id;
-  std::optional<std::string> oidc_token_env;
-  std::optional<std::string> private_key_env;
-  std::optional<std::filesystem::path> private_key_file;
   bool publish = false;
   bool strict_routes = false;
 };

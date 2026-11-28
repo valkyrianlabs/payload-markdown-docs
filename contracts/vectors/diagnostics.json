@@ -1,0 +1,608 @@
+{
+  "contractVersion": 1,
+  "description": "Sync diagnostics (src/sync/diagnostics.ts buildSyncDiagnosticsReport + formatSyncDiagnostic; cli/src/sync_contract.cpp parse_diagnostics_report + format_diagnostic). \"reports\": the server builds `report` (the response's `diagnostics` object) from `input` exactly; both sides format each item as `lines` and agree on `failed` (strict verdict: the CLI exits non-zero). \"responses\" (C++ only): how pmdocs reads sync responses from older and newer servers.",
+  "reports": [
+    {
+      "name": "findings sorted by path, line and column; info never fails",
+      "input": {
+        "diagnostics": [
+          {
+            "code": "broken_link",
+            "column": 49,
+            "line": 11,
+            "message": "Link \"./guide/missing.md\" goes to /docs/guide/missing, which no page or file of this docs set serves after this sync.",
+            "path": "index.md",
+            "severity": "warning",
+            "source": "link"
+          },
+          {
+            "line": 3,
+            "message": "Unknown code language \"conf\"; rendered as plain text.",
+            "path": "guide/install.md",
+            "severity": "info",
+            "source": "code"
+          },
+          {
+            "code": "unknown-theme",
+            "column": 1,
+            "line": 7,
+            "message": "Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+            "path": "index.md",
+            "severity": "warning",
+            "source": "theme"
+          }
+        ],
+        "pages": {
+          "checked": 2,
+          "total": 5
+        },
+        "scope": "changed",
+        "status": "checked",
+        "strict": false
+      },
+      "report": {
+        "counts": {
+          "error": 0,
+          "info": 1,
+          "warning": 2
+        },
+        "items": [
+          {
+            "line": 3,
+            "message": "Unknown code language \"conf\"; rendered as plain text.",
+            "path": "guide/install.md",
+            "severity": "info",
+            "source": "code"
+          },
+          {
+            "code": "unknown-theme",
+            "column": 1,
+            "line": 7,
+            "message": "Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+            "path": "index.md",
+            "severity": "warning",
+            "source": "theme"
+          },
+          {
+            "code": "broken_link",
+            "column": 49,
+            "line": 11,
+            "message": "Link \"./guide/missing.md\" goes to /docs/guide/missing, which no page or file of this docs set serves after this sync.",
+            "path": "index.md",
+            "severity": "warning",
+            "source": "link"
+          }
+        ],
+        "omitted": 0,
+        "pages": {
+          "checked": 2,
+          "total": 5
+        },
+        "passed": true,
+        "scope": "changed",
+        "status": "checked",
+        "strict": false,
+        "version": 1
+      },
+      "lines": [
+        "guide/install.md:3 info code Unknown code language \"conf\"; rendered as plain text.",
+        "index.md:7:1 warning unknown-theme Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+        "index.md:11:49 warning broken_link Link \"./guide/missing.md\" goes to /docs/guide/missing, which no page or file of this docs set serves after this sync."
+      ],
+      "failed": false
+    },
+    {
+      "name": "strict: a warning fails",
+      "input": {
+        "diagnostics": [
+          {
+            "code": "unknown-theme",
+            "column": 1,
+            "line": 7,
+            "message": "Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+            "path": "index.md",
+            "severity": "warning",
+            "source": "theme"
+          }
+        ],
+        "pages": {
+          "checked": 3,
+          "total": 3
+        },
+        "scope": "full",
+        "status": "checked",
+        "strict": true
+      },
+      "report": {
+        "counts": {
+          "error": 0,
+          "info": 0,
+          "warning": 1
+        },
+        "items": [
+          {
+            "code": "unknown-theme",
+            "column": 1,
+            "line": 7,
+            "message": "Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+            "path": "index.md",
+            "severity": "warning",
+            "source": "theme"
+          }
+        ],
+        "omitted": 0,
+        "pages": {
+          "checked": 3,
+          "total": 3
+        },
+        "passed": false,
+        "scope": "full",
+        "status": "checked",
+        "strict": true,
+        "version": 1
+      },
+      "lines": [
+        "index.md:7:1 warning unknown-theme Unknown theme \"warning\" on \"callout\". Falling back to \"soft\"."
+      ],
+      "failed": true
+    },
+    {
+      "name": "strict: info only passes",
+      "input": {
+        "diagnostics": [
+          {
+            "line": 3,
+            "message": "Unknown code language \"conf\"; rendered as plain text.",
+            "path": "guide/install.md",
+            "severity": "info",
+            "source": "code"
+          }
+        ],
+        "pages": {
+          "checked": 3,
+          "total": 3
+        },
+        "scope": "full",
+        "status": "checked",
+        "strict": true
+      },
+      "report": {
+        "counts": {
+          "error": 0,
+          "info": 1,
+          "warning": 0
+        },
+        "items": [
+          {
+            "line": 3,
+            "message": "Unknown code language \"conf\"; rendered as plain text.",
+            "path": "guide/install.md",
+            "severity": "info",
+            "source": "code"
+          }
+        ],
+        "omitted": 0,
+        "pages": {
+          "checked": 3,
+          "total": 3
+        },
+        "passed": true,
+        "scope": "full",
+        "status": "checked",
+        "strict": true,
+        "version": 1
+      },
+      "lines": [
+        "guide/install.md:3 info code Unknown code language \"conf\"; rendered as plain text."
+      ],
+      "failed": false
+    },
+    {
+      "name": "items are truncated, counts are not",
+      "input": {
+        "diagnostics": [
+          {
+            "code": "unknown-theme",
+            "column": 1,
+            "line": 7,
+            "message": "Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+            "path": "index.md",
+            "severity": "warning",
+            "source": "theme"
+          },
+          {
+            "code": "broken_link",
+            "column": 49,
+            "line": 11,
+            "message": "Link \"./guide/missing.md\" goes to /docs/guide/missing, which no page or file of this docs set serves after this sync.",
+            "path": "index.md",
+            "severity": "warning",
+            "source": "link"
+          },
+          {
+            "line": 3,
+            "message": "Unknown code language \"conf\"; rendered as plain text.",
+            "path": "guide/install.md",
+            "severity": "info",
+            "source": "code"
+          }
+        ],
+        "maxItems": 1,
+        "pages": {
+          "checked": 2,
+          "total": 2
+        },
+        "scope": "full",
+        "status": "checked",
+        "strict": false
+      },
+      "report": {
+        "counts": {
+          "error": 0,
+          "info": 1,
+          "warning": 2
+        },
+        "items": [
+          {
+            "line": 3,
+            "message": "Unknown code language \"conf\"; rendered as plain text.",
+            "path": "guide/install.md",
+            "severity": "info",
+            "source": "code"
+          }
+        ],
+        "omitted": 2,
+        "pages": {
+          "checked": 2,
+          "total": 2
+        },
+        "passed": true,
+        "scope": "full",
+        "status": "checked",
+        "strict": false,
+        "version": 1
+      },
+      "lines": [
+        "guide/install.md:3 info code Unknown code language \"conf\"; rendered as plain text."
+      ],
+      "failed": false
+    },
+    {
+      "name": "the check could not run: a docs-set finding without a path sorts first",
+      "input": {
+        "diagnostics": [
+          {
+            "code": "unknown-theme",
+            "column": 1,
+            "line": 7,
+            "message": "Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+            "path": "index.md",
+            "severity": "warning",
+            "source": "theme"
+          },
+          {
+            "code": "diagnostics_unavailable",
+            "message": "payload-markdown/render could not be loaded (payload-markdown 1.8.1 or later is required), so no page was checked. See the server log.",
+            "severity": "error",
+            "source": "sync"
+          }
+        ],
+        "pages": {
+          "checked": 0,
+          "total": 4
+        },
+        "scope": "full",
+        "status": "failed",
+        "strict": true
+      },
+      "report": {
+        "counts": {
+          "error": 1,
+          "info": 0,
+          "warning": 1
+        },
+        "items": [
+          {
+            "code": "diagnostics_unavailable",
+            "message": "payload-markdown/render could not be loaded (payload-markdown 1.8.1 or later is required), so no page was checked. See the server log.",
+            "severity": "error",
+            "source": "sync"
+          },
+          {
+            "code": "unknown-theme",
+            "column": 1,
+            "line": 7,
+            "message": "Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+            "path": "index.md",
+            "severity": "warning",
+            "source": "theme"
+          }
+        ],
+        "omitted": 0,
+        "pages": {
+          "checked": 0,
+          "total": 4
+        },
+        "passed": false,
+        "scope": "full",
+        "status": "failed",
+        "strict": true,
+        "version": 1
+      },
+      "lines": [
+        "(docs set) error diagnostics_unavailable payload-markdown/render could not be loaded (payload-markdown 1.8.1 or later is required), so no page was checked. See the server log.",
+        "index.md:7:1 warning unknown-theme Unknown theme \"warning\" on \"callout\". Falling back to \"soft\"."
+      ],
+      "failed": true
+    },
+    {
+      "name": "nothing to report",
+      "input": {
+        "diagnostics": [],
+        "pages": {
+          "checked": 0,
+          "total": 7
+        },
+        "scope": "changed",
+        "status": "checked",
+        "strict": false
+      },
+      "report": {
+        "counts": {
+          "error": 0,
+          "info": 0,
+          "warning": 0
+        },
+        "items": [],
+        "omitted": 0,
+        "pages": {
+          "checked": 0,
+          "total": 7
+        },
+        "passed": true,
+        "scope": "changed",
+        "status": "checked",
+        "strict": false,
+        "version": 1
+      },
+      "lines": [],
+      "failed": false
+    },
+    {
+      "name": "turned off on the server",
+      "input": {
+        "diagnostics": [],
+        "pages": {
+          "checked": 0,
+          "total": 1
+        },
+        "scope": "changed",
+        "status": "disabled",
+        "strict": false
+      },
+      "report": {
+        "counts": {
+          "error": 0,
+          "info": 0,
+          "warning": 0
+        },
+        "items": [],
+        "omitted": 0,
+        "pages": {
+          "checked": 0,
+          "total": 1
+        },
+        "passed": true,
+        "scope": "changed",
+        "status": "disabled",
+        "strict": false,
+        "version": 1
+      },
+      "lines": [],
+      "failed": false
+    }
+  ],
+  "responses": [
+    {
+      "name": "older server: no diagnostics key (non-strict keeps working)",
+      "response": {
+        "ok": true,
+        "summary": {
+          "create": 1
+        }
+      },
+      "strict": false,
+      "expect": {
+        "supported": false,
+        "failed": false,
+        "lines": []
+      }
+    },
+    {
+      "name": "older server under --strict: the check did not happen",
+      "response": {
+        "ok": true,
+        "summary": {
+          "create": 1
+        }
+      },
+      "strict": true,
+      "expect": {
+        "supported": false,
+        "failed": true,
+        "lines": []
+      }
+    },
+    {
+      "name": "newer server: unknown keys are ignored, unknown severities read as warning, odd items skipped",
+      "response": {
+        "ok": true,
+        "diagnostics": {
+          "counts": {
+            "error": 0,
+            "info": 0,
+            "warning": 2,
+            "notice": 3
+          },
+          "entries": [],
+          "items": [
+            {
+              "code": "row-anchor",
+              "line": 4,
+              "column": 2,
+              "message": "Row id is duplicated.",
+              "path": "cli.md",
+              "severity": "notice",
+              "source": "table",
+              "span": {
+                "end": 9
+              }
+            },
+            {
+              "message": "Missing title.",
+              "path": "a.md",
+              "severity": "warning",
+              "source": "directive"
+            },
+            "not an item",
+            {
+              "path": "b.md",
+              "severity": "warning"
+            }
+          ],
+          "omitted": 0,
+          "pages": {
+            "checked": 2,
+            "total": 2
+          },
+          "passed": true,
+          "scope": "full",
+          "status": "checked",
+          "strict": false,
+          "version": 1
+        }
+      },
+      "strict": false,
+      "expect": {
+        "supported": true,
+        "failed": false,
+        "lines": [
+          "cli.md:4:2 warning row-anchor Row id is duplicated.",
+          "a.md warning directive Missing title."
+        ]
+      }
+    },
+    {
+      "name": "strict failure reported by the server, also without --strict (docs set setting)",
+      "response": {
+        "ok": true,
+        "diagnostics": {
+          "counts": {
+            "error": 0,
+            "info": 0,
+            "warning": 1
+          },
+          "items": [
+            {
+              "code": "unknown-theme",
+              "column": 1,
+              "line": 7,
+              "message": "Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+              "path": "index.md",
+              "severity": "warning",
+              "source": "theme"
+            }
+          ],
+          "omitted": 0,
+          "pages": {
+            "checked": 3,
+            "total": 3
+          },
+          "passed": false,
+          "scope": "full",
+          "status": "checked",
+          "strict": true,
+          "version": 1
+        }
+      },
+      "strict": false,
+      "expect": {
+        "supported": true,
+        "failed": true,
+        "lines": [
+          "index.md:7:1 warning unknown-theme Unknown theme \"warning\" on \"callout\". Falling back to \"soft\"."
+        ]
+      }
+    },
+    {
+      "name": "rejected strict sync: diagnostics on the error body",
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "diagnostics_failed",
+          "message": "Strict checks failed: 0 error(s) and 1 warning(s) in 1 file(s). Nothing was written.",
+          "issues": [
+            {
+              "code": "unknown-theme",
+              "message": "line 7:1: x",
+              "path": "index.md",
+              "severity": "error"
+            }
+          ]
+        },
+        "diagnostics": {
+          "counts": {
+            "error": 0,
+            "info": 0,
+            "warning": 1
+          },
+          "items": [
+            {
+              "code": "unknown-theme",
+              "column": 1,
+              "line": 7,
+              "message": "Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+              "path": "index.md",
+              "severity": "warning",
+              "source": "theme"
+            }
+          ],
+          "omitted": 0,
+          "pages": {
+            "checked": 3,
+            "total": 3
+          },
+          "passed": false,
+          "scope": "full",
+          "status": "checked",
+          "strict": true,
+          "version": 1
+        }
+      },
+      "strict": true,
+      "expect": {
+        "supported": true,
+        "failed": true,
+        "lines": [
+          "index.md:7:1 warning unknown-theme Unknown theme \"warning\" on \"callout\". Falling back to \"soft\"."
+        ]
+      }
+    },
+    {
+      "name": "diagnostics that are not an object count as absent",
+      "response": {
+        "ok": true,
+        "diagnostics": [
+          1,
+          2
+        ]
+      },
+      "strict": true,
+      "expect": {
+        "supported": false,
+        "failed": true,
+        "lines": []
+      }
+    }
+  ]
+}

@@ -209,6 +209,41 @@ ProjectValidation validate_project(const json& project);
 // docs/stack.toml -> the wire object (C++ only: the server never reads TOML).
 ProjectValidation parse_stack_toml(std::string_view toml);
 
+// Sync diagnostics (the `diagnostics` object of sync responses; contracts/README.md,
+// "Sync diagnostics"). Read leniently: unknown keys are ignored, so newer servers can add
+// fields; items without a string message are skipped.
+struct DiagnosticItem {
+  std::optional<std::string> code;
+  std::optional<long long> column;
+  std::optional<long long> line;
+  std::string message;
+  std::optional<std::string> path;
+  std::string severity = "warning";  // error, warning or info; anything else reads as warning
+  std::string source = "render";
+};
+
+struct DiagnosticsReport {
+  long long errors = 0;
+  long long warnings = 0;
+  long long infos = 0;
+  std::vector<DiagnosticItem> items;
+  long long omitted = 0;
+  long long pages_checked = 0;
+  long long pages_total = 0;
+  bool passed = true;
+  std::string scope = "changed";
+  std::string status = "checked";
+  bool strict = false;
+};
+
+// The response body's `diagnostics`, when it is an object (servers before 1.4 send none).
+std::optional<DiagnosticsReport> parse_diagnostics_report(const json& response_body);
+// `path:line:col severity code message` (twin of src/sync/diagnostics.ts formatSyncDiagnostic).
+std::string format_diagnostic(const DiagnosticItem& item);
+// Whether diagnostics make a command fail: the server's strict verdict, or `--strict` against
+// a server that did not check.
+bool diagnostics_failed(const std::optional<DiagnosticsReport>& report, bool strict_requested);
+
 // Manifests.
 bool is_valid_delete_behavior(const std::string& value);
 ValidationResult validate_manifest(const json& manifest, const ValidationOptions& options);

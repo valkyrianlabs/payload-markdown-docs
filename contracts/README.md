@@ -41,6 +41,7 @@ Each file is a JSON object with `contractVersion` (currently `1`), a
 | `limits.json` | compact JSON request-body serialization (byte length and SHA-256) and the body-size decision |
 | `content-types.json` | the asset content-type allowlist and extension mapping |
 | `utf8.json` | strict UTF-8 validity |
+| `diagnostics.json` | the sync response's `diagnostics` object: how the server builds it (sorting, counts, truncation, strict verdict), the one-line format both sides print, and how `pmdocs` reads responses from older and newer servers |
 | `project.json` | the manifest `project` object (title, description, categorized stack): codes, paths, limits and normalization; `docs/stack.toml` conversion (C++ only) |
 
 ## Contract rules (version 1)
@@ -211,3 +212,53 @@ byte-identical to older clients'. Older servers ignore it (they accept unknown m
 - Unknown keys are dropped with an `unknown_checks_field` warning (path `checks.<key>`), so newer
   clients can add checks without breaking older servers.
 - In whole-manifest validation, `checks` is validated after `project`.
+
+### Sync diagnostics
+
+Every sync response from a server that checks (payload-markdown-docs 1.4 and later) carries a
+`diagnostics` object; its presence is how `pmdocs` tells such servers from older ones. A rejected
+strict sync (`diagnostics_failed`, HTTP 422) carries it next to `error`.
+
+```json
+{
+  "counts": { "error": 0, "info": 1, "warning": 2 },
+  "items": [
+    {
+      "code": "unknown-theme",
+      "column": 1,
+      "line": 7,
+      "message": "Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+      "path": "index.md",
+      "severity": "warning",
+      "source": "theme"
+    }
+  ],
+  "omitted": 0,
+  "pages": { "checked": 2, "total": 5 },
+  "passed": true,
+  "scope": "changed",
+  "status": "checked",
+  "strict": false,
+  "version": 1
+}
+```
+
+- Items come from payload-markdown's renderer (its `source` and `code`, unchanged), from pmdocs
+  link checks (`source: "link"`, `broken_link`, `broken_anchor`) and from the check itself
+  (`source: "sync"`: `diagnostics_failed`, `diagnostics_unavailable`, `diagnostics_disabled`).
+  pmdocs never validates directives itself.
+- `line`/`column` are 1-based positions in the source file, frontmatter included. Optional keys
+  (`code`, `column`, `line`, `path`) are omitted when unknown; `path` is absent for findings about
+  the whole docs set.
+- Items are sorted by `path` (code-unit order; no path first), then `line`, `column` (missing
+  positions first) and report order, and capped at 1,000 (`omitted` counts the rest; `counts`
+  always cover everything).
+- `passed` is false exactly when `strict` is true and a warning or error exists. Info never fails.
+- `status`: `checked`, `disabled` (`sync.diagnostics: false`) or `failed` (the check could not
+  run; see `items`). `scope`: `changed` or `full`.
+- One line per item: `path:line:col severity code message`, with `:col` only after a line,
+  `:line` only when known, `(docs set)` for a missing path and `source` for a missing code.
+- Readers ignore unknown keys, treat an unknown severity as `warning` and skip items without a
+  string `message`, so newer servers can add fields.
+- `pmdocs` fails a command (exit 1) when `passed` is false, or when `--strict` was given and the
+  response has no `diagnostics` object (the server could not check).

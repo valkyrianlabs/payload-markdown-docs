@@ -11,6 +11,7 @@ import { describe, expect, test } from 'vitest'
 
 import { buildCanonicalSigningString } from '../security/canonical.js'
 import { signDocsSyncRequest } from '../security/sign.js'
+import { buildSyncDiagnosticsReport, formatSyncDiagnostic } from './diagnostics.js'
 import {
   checkDocsRouteSegments,
   deriveRouteFromSourcePath,
@@ -313,5 +314,18 @@ describe('contract vectors: utf-8', () => {
     }
 
     expect({ valid }).toEqual(testCase.expect)
+  })
+})
+
+describe('contract vectors: diagnostics', () => {
+  const vectors = load('diagnostics.json')
+
+  test.each(vectors.reports)('$name', (testCase) => {
+    const report = buildSyncDiagnosticsReport(testCase.input)
+
+    // Exact wire object, key order included (JSON text comparison).
+    expect(JSON.stringify(report)).toBe(JSON.stringify(testCase.report))
+    expect(report.items.map(formatSyncDiagnostic)).toEqual(testCase.lines)
+    expect(!report.passed).toBe(testCase.failed)
   })
 })
