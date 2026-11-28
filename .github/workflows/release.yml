@@ -389,8 +389,17 @@ jobs:
           name: pmdocs-release-${{ needs.build.outputs.version }}
           path: release
 
+      # actions/checkout v6+ keeps a checkout's token in a RUNNER_TEMP file that the repository's
+      # git config includes by host path. ci/run-ci repeats that include for the primary checkout
+      # only, so inside the container the nested tap checkout had no credentials and the v1.4.0
+      # formula push was rejected. Give the tap its token explicitly; checkout's post step removes
+      # this header again.
       - name: Publish the formula
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
+          git -C homebrew-tap config http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$HOMEBREW_TAP_TOKEN" | base64 -w0)"
           vlr prepare
           vlr homebrew publish --tap-dir homebrew-tap
 
