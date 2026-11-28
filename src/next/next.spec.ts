@@ -2026,6 +2026,17 @@ describe('Payload Markdown Docs page component', () => {
       'Write `[Install](./install.md)` and ``a `[x](./x.md)` b``',
     )
     expect(rewrite('`[a](./a.md)` then [t](./target.md)')).toBe(`\`[a](./a.md)\` then [t](${target})`)
+    // a code span inside a link label does not hide the link
+    expect(rewrite('Run [`vh setup caddy`](/https/caddy#internal) or [`a` and `b`](./target.md).')).toBe(
+      `Run [\`vh setup caddy\`](/plugins/payload-markdown/https/caddy#internal) or [\`a\` and \`b\`](${target}).`,
+    )
+    expect(rewrite('[`x`](./target.md) `[y](./y.md)` [`z`](./target.md)')).toBe(
+      `[\`x\`](${target}) \`[y](./y.md)\` [\`z\`](${target})`,
+    )
+    // a code span that is itself the destination is not a destination
+    expect(rewrite('[x](`./a.md`)')).toBe('[x](`./a.md`)')
+    // lines that already contain the private-use mask characters keep the earlier behaviour
+    expect(rewrite('\uE000 [a](./target.md) `[b](./b.md)`')).toBe(`\uE000 [a](${target}) \`[b](./b.md)\``)
     // a shorter inner fence does not close a longer outer fence
     const nested = ['````md', '```md', '[a](./a.md)', '```', '[b](./b.md)', '````', '[t](./target.md)'].join('\n')
     expect(rewrite(nested)).toBe(nested.replace('[t](./target.md)', `[t](${target})`))
@@ -2103,6 +2114,28 @@ describe('Payload Markdown Docs page component', () => {
 
     expect(markup).toContain('[Getting started](/plugins/payload-markdown/getting-started)')
     expect(markup).not.toContain('[Getting started](/getting-started)')
+  })
+
+  it('renders links whose label is a code span with their docs route', async () => {
+    rendererMocks.calls.length = 0
+    const markup = renderToStaticMarkup(
+      await PayloadMarkdownDocsPage({
+        resolved: {
+          type: 'doc',
+          doc: resolvedRecord({
+            content: 'See [`docs/stack.toml`](/reference/stack-toml) and `[raw](/raw)`.\n',
+            route: '/payload-markdown/reference/manifest',
+            sourcePath: 'reference/manifest.md',
+          }),
+          docsSet: resolvedDocsSet,
+          route: '/payload-markdown/reference/manifest',
+          sidebar: [],
+        },
+      }),
+    )
+
+    expect(markup).toContain('[`docs/stack.toml`](/payload-markdown/reference/stack-toml)')
+    expect(markup).toContain('`[raw](/raw)`')
   })
 
   it('exports the link rewriter from the /next entry point', async () => {
