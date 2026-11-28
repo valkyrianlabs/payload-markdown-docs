@@ -56,6 +56,8 @@ export type DocsManifest = {
 }
 
 export type ValidatedDocsManifestFile = {
+  /** Source lines before `content` (frontmatter); renderer line N is file line N + this. */
+  bodyLineOffset?: number
   content: string
   frontmatter: DocsFrontmatter
   path: string

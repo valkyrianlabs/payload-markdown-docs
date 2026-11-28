@@ -2,6 +2,7 @@
  * Sync-run audit records: one per applied sync (created `pending`, then marked
  * `success` or `failed`) and, unless disabled, one per dry run (created `success`).
  */
+import type { DocsSyncDiagnosticsReport } from '../../sync/diagnostics.js'
 import type { SyncContext } from './context.js'
 import type { SyncPlan } from './plan.js'
 import type { SyncRequestError } from './respond.js'
@@ -23,6 +24,7 @@ const getTotalManifestBytes = ({ manifest }: SyncContext): number =>
 export const recordSyncRunStart = async (
   context: SyncContext,
   { summary, warnings }: Pick<SyncPlan, 'summary' | 'warnings'>,
+  diagnostics?: DocsSyncDiagnosticsReport,
 ): Promise<number | string | undefined> => {
   const { identity, manifest, now, options, payload, policy, startedAt } = context
   let syncRunId: number | string | undefined
@@ -36,6 +38,7 @@ export const recordSyncRunStart = async (
       commit: identity.commit ?? manifest.source.commit,
       completedAt: policy.apply ? startedAt : now(),
       deleteBehavior: policy.deleteBehavior,
+      diagnostics,
       errors: [],
       fileCount: manifest.files.length + manifest.assets.length,
       keyId: identity.keyId,

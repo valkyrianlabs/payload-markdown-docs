@@ -163,7 +163,23 @@ export type PayloadMarkdownDocsSyncConfig = {
    */
   auditDryRuns?: boolean
   deleteBehavior?: 'archive' | 'delete' | 'draft' | 'ignore'
+  /**
+   * Renderer diagnostics and link/anchor checks at sync (on by default). The sync endpoint
+   * renders the pages a sync creates or changes with payload-markdown's headless renderer,
+   * returns what it reports, and stores it on the sync run. They never block a sync unless strict
+   * checks apply (`pmdocs --strict`, or the docs set's "Strict Markdown checks"). `false` turns
+   * them off; strict syncs are then rejected.
+   */
+  diagnostics?: false | PayloadMarkdownDocsSyncDiagnosticsConfig
   revalidate?: false | PayloadMarkdownDocsSyncRevalidateConfig
+}
+
+export type PayloadMarkdownDocsSyncDiagnosticsConfig = {
+  /**
+   * Renderer options your docs pages pass to `PayloadMarkdownDocsPage`, so sync checks see what
+   * readers see. Plugin and collection defaults from `payloadMarkdown()` apply without this.
+   */
+  renderer?: PayloadMarkdownDocsRendererOptions
 }
 
 export type PayloadMarkdownDocsSyncRevalidateConfig = {

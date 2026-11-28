@@ -1,5 +1,6 @@
 import type {
   DocsSetManagerData,
+  DocsSetManagerDiagnostics,
   DocsSetManagerDocItem,
   DocsSetManagerPayloadOperations,
   DocsSetManagerWarning,
@@ -249,6 +250,49 @@ const toDocItem = ({
   }
 }
 
+const count = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
+
+/** The stored `sync.diagnostics` summary, defensively (it is JSON written by the sync endpoint). */
+export const toManagerDiagnostics = (value: unknown): DocsSetManagerDiagnostics | undefined => {
+  if (!isRecord(value) || !isRecord(value.counts)) {
+    return undefined
+  }
+
+  const pages = isRecord(value.pages) ? value.pages : {}
+  const counts = {
+    error: count(value.counts.error),
+    info: count(value.counts.info),
+    warning: count(value.counts.warning),
+  }
+
+  return {
+    ...(typeof value.checkedAt === 'string' ? { checkedAt: value.checkedAt } : {}),
+    counts,
+    items: (Array.isArray(value.items) ? value.items : []).flatMap((item) =>
+      isRecord(item) && typeof item.message === 'string'
+        ? [
+            {
+              ...(typeof item.code === 'string' ? { code: item.code } : {}),
+              ...(typeof item.column === 'number' ? { column: item.column } : {}),
+              ...(typeof item.line === 'number' ? { line: item.line } : {}),
+              message: item.message,
+              ...(typeof item.path === 'string' ? { path: item.path } : {}),
+              severity: typeof item.severity === 'string' ? item.severity : 'warning',
+              source: typeof item.source === 'string' ? item.source : 'render',
+            },
+          ]
+        : [],
+    ),
+    pages: { checked: count(pages.checked), total: count(pages.total) },
+    scope: typeof value.scope === 'string' ? value.scope : 'changed',
+    status: typeof value.status === 'string' ? value.status : 'checked',
+    strict: value.strict === true,
+    ...(typeof value.syncRunId === 'string' ? { syncRunId: value.syncRunId } : {}),
+    total: typeof value.total === 'number' ? value.total : counts.error + counts.info + counts.warning,
+  }
+}
+
 export const buildDocsSetManagerData = ({
   adminRoute,
   docs,
@@ -307,6 +351,9 @@ export const buildDocsSetManagerData = ({
     },
     sync: docsSet.sync
       ? {
+          ...(toManagerDiagnostics(docsSet.sync.diagnostics)
+            ? { diagnostics: toManagerDiagnostics(docsSet.sync.diagnostics) }
+            : {}),
           lastStatus: docsSet.sync.lastStatus ?? undefined,
           lastSyncedAt: docsSet.sync.lastSyncedAt ?? undefined,
         }

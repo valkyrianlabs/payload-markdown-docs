@@ -62,9 +62,27 @@ export type DocsSetSummary = {
   routeMode?: string
   slug?: string
   status?: string
-  sync?: { lastStatus?: string; lastSyncedAt?: string }
+  /** "Strict Markdown checks" is on: syncs with diagnostics are rejected. */
+  strictChecks?: boolean
+  sync?: {
+    /** Diagnostics of the last applied sync (counts and scope; the sync run has the items). */
+    diagnostics?: Record<string, unknown>
+    lastStatus?: string
+    lastSyncedAt?: string
+  }
   title?: string
   updatedAt?: string
+}
+
+/** The docs set's `sync.diagnostics` without its item preview. */
+const diagnosticsCounts = (value: unknown): Record<string, unknown> | undefined => {
+  if (!isRecord(value)) {
+    return undefined
+  }
+
+  const { items: _items, ...counts } = value
+
+  return counts
 }
 
 const summarizeGroup = (req: PayloadRequest, slug: string, doc: Doc): DocsGroupSummary => ({
@@ -105,9 +123,11 @@ const summarizeSet = (req: PayloadRequest, slug: string, doc: Doc): DocsSetSumma
     ...(text(doc.routeMode) ? { routeMode: text(doc.routeMode) } : {}),
     ...(text(doc.slug) ? { slug: text(doc.slug) } : {}),
     ...(text(doc._status) ? { status: text(doc._status) } : {}),
+    ...(doc.strictChecks === true ? { strictChecks: true } : {}),
     ...(sync
       ? {
           sync: {
+            ...(diagnosticsCounts(sync.diagnostics) ? { diagnostics: diagnosticsCounts(sync.diagnostics) } : {}),
             ...(text(sync.lastStatus) ? { lastStatus: text(sync.lastStatus) } : {}),
             ...(text(sync.lastSyncedAt) ? { lastSyncedAt: text(sync.lastSyncedAt) } : {}),
           },

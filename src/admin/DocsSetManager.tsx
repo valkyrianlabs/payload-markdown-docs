@@ -429,6 +429,38 @@ const formatDate = (value?: string): string => {
   }).format(date)
 }
 
+const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
+
+/** "19 warnings", "2 errors, 19 warnings", "None", or why there is nothing to show. */
+export const formatDiagnosticsCounts = (
+  diagnostics?: NonNullable<DocsSetManagerData['sync']>['diagnostics'],
+): string => {
+  if (!diagnostics) {
+    return 'Not checked yet'
+  }
+
+  if (diagnostics.status === 'disabled') {
+    return 'Turned off'
+  }
+
+  const parts = [
+    ...(diagnostics.counts.error > 0 ? [plural(diagnostics.counts.error, 'error')] : []),
+    ...(diagnostics.counts.warning > 0 ? [plural(diagnostics.counts.warning, 'warning')] : []),
+    ...(diagnostics.counts.info > 0 ? [`${diagnostics.counts.info} info`] : []),
+  ]
+
+  return parts.length > 0 ? parts.join(', ') : 'None'
+}
+
+const formatDiagnosticPlace = (
+  item: NonNullable<NonNullable<DocsSetManagerData['sync']>['diagnostics']>['items'][number],
+): string =>
+  [
+    item.path ?? 'Docs set',
+    ...(item.line !== undefined ? [String(item.line)] : []),
+    ...(item.line !== undefined && item.column !== undefined ? [String(item.column)] : []),
+  ].join(':')
+
 const formatSyncStatus = (
   status?: NonNullable<DocsSetManagerData['sync']>['lastStatus'],
 ): string => {
@@ -555,6 +587,7 @@ const Summary = ({ data }: { data: DocsSetManagerData }) => {
     ['With overrides', data.summary.withOverrides],
     ['Last sync', formatDate(data.sync?.lastSyncedAt)],
     ['Last status', formatSyncStatus(data.sync?.lastStatus)],
+    ['Diagnostics', formatDiagnosticsCounts(data.sync?.diagnostics)],
   ] as const
 
   return (
@@ -615,6 +648,47 @@ const GeneratedDocsWarnings = ({ data }: { data: DocsSetManagerData }) => (
           </li>
         ))}
       </ul>
+    </div>
+  </section>
+)
+
+const SyncDiagnostics = ({
+  diagnostics,
+}: {
+  diagnostics: NonNullable<NonNullable<DocsSetManagerData['sync']>['diagnostics']>
+}) => (
+  <section className="payload-markdown-docs-manager__panel">
+    <div className="payload-markdown-docs-manager__panel-header">
+      <h3>Markdown Diagnostics</h3>
+      <span className="payload-markdown-docs-manager__folder-count">
+        {diagnostics.scope === 'full'
+          ? `All ${plural(diagnostics.pages.total, 'page')} checked`
+          : `${diagnostics.pages.checked} of ${plural(diagnostics.pages.total, 'page')} checked (changed pages)`}
+        {diagnostics.strict ? ', strict' : ''}
+      </span>
+    </div>
+    <div className="payload-markdown-docs-manager__panel-body">
+      <ul className="payload-markdown-docs-manager__warnings">
+        {diagnostics.items.map((item, index) => (
+          <li
+            className="payload-markdown-docs-manager__warning"
+            key={`${formatDiagnosticPlace(item)}:${index}`}
+          >
+            <span className="payload-markdown-docs-manager__warning-source">
+              {formatDiagnosticPlace(item)} {item.severity} {item.code ?? item.source}
+            </span>
+            {item.message}
+          </li>
+        ))}
+      </ul>
+      {diagnostics.total > diagnostics.items.length ? (
+        <div className="payload-markdown-docs-manager__notice">
+          <p>
+            {diagnostics.total - diagnostics.items.length} more in sync run{' '}
+            {diagnostics.syncRunId ?? ''} (Sync Runs collection, or the docsSyncRuns MCP tool).
+          </p>
+        </div>
+      ) : null}
     </div>
   </section>
 )
@@ -703,6 +777,9 @@ export const DocsSetManager = async ({ id, field, payload, req }: UIFieldServerP
 
       <GeneratedDocsOverview data={data} />
       {data.warnings.length > 0 ? <GeneratedDocsWarnings data={data} /> : null}
+      {data.sync?.diagnostics && data.sync.diagnostics.items.length > 0 ? (
+        <SyncDiagnostics diagnostics={data.sync.diagnostics} />
+      ) : null}
       <GeneratedDocsTree data={data} />
     </section>
   )

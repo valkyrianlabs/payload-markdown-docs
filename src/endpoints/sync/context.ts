@@ -21,6 +21,7 @@ import type {
 } from '../../sync/index.js'
 import type {
   PayloadMarkdownDocsAuthConfig,
+  PayloadMarkdownDocsSyncDiagnosticsConfig,
   PayloadMarkdownDocsSyncRevalidateConfig,
 } from '../../types.js'
 import type { SyncIdentity } from './authenticate.js'
@@ -35,6 +36,8 @@ export type CreateSyncEndpointOptions = {
   auditDryRuns?: boolean
   auth?: PayloadMarkdownDocsAuthConfig
   deleteBehavior?: DocsDeleteBehavior
+  /** Renderer diagnostics and link checks (`sync.diagnostics`); `false` turns them off. */
+  diagnostics?: false | PayloadMarkdownDocsSyncDiagnosticsConfig
   docsAccessCollectionSlug: string
   docsAccessEnabled: boolean
   docsAssetsCollectionSlug?: string

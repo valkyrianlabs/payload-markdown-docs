@@ -67,6 +67,8 @@ export type ResolvedDocsSet = {
   routeBase: string
   routeMode: DocsSetRouteMode
   slug: string
+  /** Strict Markdown checks: syncs with warning-or-worse diagnostics are rejected. */
+  strictChecks?: boolean
   title: string
 }
 
@@ -128,6 +130,7 @@ export const isEd25519AuthEnabled = (
  */
 export const updateDocsSetAfterSync = async ({
   collectionSlug,
+  diagnostics,
   docsSetId,
   now,
   payload,
@@ -136,6 +139,8 @@ export const updateDocsSetAfterSync = async ({
   req,
 }: {
   collectionSlug: string
+  /** Diagnostics summary of this sync (`sync.diagnostics`); the previous one stays when absent. */
+  diagnostics?: Record<string, unknown>
   docsSetId: PayloadRecordId
   now: Date
   payload: DocsSetPayloadOperations
@@ -147,6 +152,7 @@ export const updateDocsSetAfterSync = async ({
   const mainRecord = await findDocsSetMainRecord({ collectionSlug, docsSetId, payload, req })
   const mainSync = isRecord(mainRecord?.sync) ? mainRecord.sync : {}
   const sync = {
+    diagnostics: diagnostics ?? mainSync.diagnostics ?? null,
     lastStatus: 'success',
     lastSyncedAt: now.toISOString(),
     // Written whole: some adapters replace the group rather than merging into it.
@@ -260,6 +266,7 @@ const toResolvedDocsSet = ({
     repositories: getStringArray(doc.repositories),
     routeBase,
     routeMode,
+    ...(doc.strictChecks === true ? { strictChecks: true } : {}),
     title: getString(doc.title) ?? slug,
   }
 }

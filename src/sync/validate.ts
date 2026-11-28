@@ -1,8 +1,8 @@
 import type {
   DocsDeleteBehavior,
   DocsManifest,
-  DocsManifestChecks,
   DocsManifestAssetKind,
+  DocsManifestChecks,
   DocsManifestFile,
   DocsManifestSource,
   DocsSyncMode,
@@ -18,6 +18,7 @@ import {
   DEFAULT_MAX_DOCS_FILES,
   DEFAULT_MAX_DOCS_TOTAL_BYTES,
 } from '../constants.js'
+import { countFrontmatterLines } from './diagnostics.js'
 import {
   parseDocsFrontmatter,
   resolveDocsTitle,
@@ -416,6 +417,7 @@ const validateManifestFile = ({
     issues,
     normalizedPath: normalizedPath.path,
     validatedFile: {
+      bodyLineOffset: countFrontmatterLines(content, parsedFrontmatter.content),
       content: parsedFrontmatter.content,
       frontmatter: parsedFrontmatter.frontmatter,
       path: normalizedPath.path,

@@ -6,7 +6,11 @@
  *
  *   request -> authenticate -> resolve docs set -> credential scope -> validate manifest
  *   -> lifecycle policy -> route collisions -> apply policy -> plan -> edit conflicts
- *   -> route claims -> audit start -> [apply -> audit result -> revalidate] -> respond
+ *   -> route claims -> diagnostics (strict checks) -> audit start
+ *   -> [apply -> audit result -> revalidate] -> respond
+ *
+ * Diagnostics run last before anything is written, so every older rejection keeps its
+ * precedence and a strict-check failure never leaves a partial write or audit record.
  */
 import type { PayloadRequest } from 'payload'
 
@@ -17,6 +21,7 @@ import { DEFAULT_MAX_BODY_BYTES } from '../../constants.js'
 import { pruneExpiredNonces } from '../../security/index.js'
 import { applySync } from './apply.js'
 import { authenticateSyncRequest } from './authenticate.js'
+import { assertDiagnosticsPolicy, checkSyncDiagnostics } from './diagnostics.js'
 import { assertNoManualEditConflicts, planSync } from './plan.js'
 import {
   assertApplyPolicy,
@@ -103,12 +108,17 @@ const runSyncPipeline = async (
     existing: syncPlan.existingDocs,
     plan: syncPlan.plan,
   })
-  const syncRunId = await recordSyncRunStart(context, syncPlan)
+  const diagnostics = await checkSyncDiagnostics(context, syncPlan)
+
+  assertDiagnosticsPolicy({ diagnostics, policy: context.policy })
+
+  const syncRunId = await recordSyncRunStart(context, syncPlan, diagnostics)
 
   if (context.policy.apply && syncRunId !== undefined) {
     try {
       await applySync({
         context,
+        diagnostics,
         releases,
         syncPlan,
         syncRunId,
@@ -135,6 +145,7 @@ const runSyncPipeline = async (
   return syncSuccessResponse({
     assetPlan: syncPlan.assetPlan,
     deleteBehavior: context.policy.deleteBehavior,
+    diagnostics,
     dryRun: !context.policy.apply,
     plan: syncPlan.plan,
     project: syncPlan.projectPlan

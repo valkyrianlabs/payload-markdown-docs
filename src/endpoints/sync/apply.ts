@@ -4,6 +4,7 @@
  * abort the transaction as `SyncApplyConflictError`.
  */
 import type { DocsRouteRelease } from '../../payload/routeClaims.js'
+import type { DocsSyncDiagnosticsReport } from '../../sync/diagnostics.js'
 import type { SyncContext } from './context.js'
 import type { SyncPlan } from './plan.js'
 
@@ -14,15 +15,18 @@ import {
   updateDocsSetAfterSync,
 } from '../../payload/index.js'
 import { runInSyncTransaction } from '../../payload/transaction.js'
+import { summarizeSyncDiagnostics } from '../../sync/diagnostics.js'
 import { SyncApplyConflictError } from './respond.js'
 
 export const applySync = async ({
   context,
+  diagnostics,
   releases,
   syncPlan,
   syncRunId,
 }: {
   context: SyncContext
+  diagnostics?: DocsSyncDiagnosticsReport
   releases: DocsRouteRelease[]
   syncPlan: SyncPlan
   syncRunId: number | string
@@ -76,6 +80,9 @@ export const applySync = async ({
       if (source.docsSet) {
         await updateDocsSetAfterSync({
           collectionSlug: options.docsSetsCollectionSlug,
+          diagnostics: diagnostics
+            ? summarizeSyncDiagnostics({ checkedAt: now(), report: diagnostics, syncRunId })
+            : undefined,
           docsSetId: source.docsSet.id,
           now: now(),
           payload,

@@ -7,6 +7,7 @@
 import type { PayloadRequest } from 'payload'
 
 import type { DocsSetProjectOutcome } from '../../payload/index.js'
+import type { DocsSyncDiagnosticsReport } from '../../sync/diagnostics.js'
 import type {
   DocsAssetsSyncPlan,
   DocsSyncPlan,
@@ -25,6 +26,7 @@ export type DocsSyncEndpointErrorCode =
   | 'auth_disabled'
   | 'body_hash_mismatch'
   | 'delete_behavior_not_implemented'
+  | 'diagnostics_failed'
   | 'draft_behavior_not_available'
   | 'hard_delete_disabled'
   | 'invalid_body'
@@ -87,6 +89,8 @@ export type SyncRouteCollision = {
 
 type SyncErrorResponse = {
   conflicts?: SyncConflict[]
+  /** Strict-check rejections (`diagnostics_failed`) carry the full report. */
+  diagnostics?: DocsSyncDiagnosticsReport
   error: {
     code: DocsSyncEndpointErrorCode
     issues?: SyncErrorIssue[]
@@ -173,6 +177,8 @@ type SyncSuccessResponse = {
     update: SerializedChange[]
   }
   deleteBehavior: string
+  /** Renderer diagnostics and link checks; its presence tells clients this server checks. */
+  diagnostics: DocsSyncDiagnosticsReport
   dryRun: boolean
   ok: true
   publishRequested: boolean
@@ -430,6 +436,7 @@ const serializeAssetChange = (change: PlannedAssetChange): SerializedAssetChange
 export const syncSuccessResponse = ({
   assetPlan,
   deleteBehavior,
+  diagnostics,
   dryRun,
   plan,
   project,
@@ -440,6 +447,7 @@ export const syncSuccessResponse = ({
 }: {
   assetPlan: DocsAssetsSyncPlan
   deleteBehavior: string
+  diagnostics: DocsSyncDiagnosticsReport
   dryRun: boolean
   plan: DocsSyncPlan
   /** Present exactly when the manifest carried `project`, so clients can tell old servers apart. */
@@ -466,6 +474,7 @@ export const syncSuccessResponse = ({
       update: plan.update.map(serializeChange),
     },
     deleteBehavior,
+    diagnostics,
     dryRun,
     ok: true,
     ...(project ? { project } : {}),

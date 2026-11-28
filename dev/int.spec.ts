@@ -588,9 +588,15 @@ describe('payloadMarkdownDocs collection wiring', () => {
     expect(syncField?.fields?.map((field) => field.name)).toEqual([
       'lastSyncedAt',
       'lastStatus',
+      'diagnostics',
       'projectTitle',
       'projectDescription',
     ])
+    expect(getField(docsSetsCollection, 'strictChecks')).toMatchObject({
+      type: 'checkbox',
+      defaultValue: false,
+      label: 'Strict Markdown checks',
+    })
     expect(getField(docsSetsCollection, 'docsSetManager')).toMatchObject({
       type: 'ui',
       admin: {
@@ -670,6 +676,7 @@ describe('payloadMarkdownDocs collection wiring', () => {
       'fileCount',
       'totalBytes',
       'summary',
+      'diagnostics',
       'warnings',
       'errors',
       'startedAt',

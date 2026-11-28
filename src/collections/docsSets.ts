@@ -239,6 +239,16 @@ export const createDocsSetsCollection = ({
         {
           fields: [
             {
+              name: 'strictChecks',
+              type: 'checkbox',
+              admin: {
+                description:
+                  'Reject syncs whose pages have payload-markdown warnings or errors, or broken links or anchors. Every page is checked on each sync. Dry runs (pmdocs plan) report the failure. pmdocs --strict asks for the same on a single sync.',
+              },
+              defaultValue: false,
+              label: 'Strict Markdown checks',
+            },
+            {
               name: 'sync',
               type: 'group',
               admin: {
@@ -253,6 +263,15 @@ export const createDocsSetsCollection = ({
                   name: 'lastStatus',
                   type: 'select',
                   options: ['failed', 'pending', 'success'],
+                },
+                {
+                  name: 'diagnostics',
+                  type: 'json',
+                  admin: {
+                    description:
+                      'Diagnostics of the last applied sync: counts, how many pages it checked, and the first items. The sync run has every item.',
+                    readOnly: true,
+                  },
                 },
                 {
                   name: 'projectTitle',
