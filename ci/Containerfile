@@ -9,16 +9,22 @@
 FROM mcr.microsoft.com/playwright:v1.64.1-noble@sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf
 
 # .nvmrc and package.json "packageManager" (checked by dev/ci.spec.ts).
-ARG NODE_VERSION=24.13.1
-ARG PNPM_VERSION=10.33.0
+ARG NODE_VERSION=24.22.3
+ARG PNPM_VERSION=12.23.0
+# The pnpm that payload-markdown main (built by Build and Test) and the consumer-smoke app
+# (scripts/consumer-smoke/run.mjs) pin through their own "packageManager".
+ARG PNPM_EXTRA_VERSIONS="10.33.0"
 # Newest vl-release in the ValkyrianLabs APT index when ci/run-ci built the image; part of the
 # image tag, so a new tool release rebuilds the image.
 ARG VALKYRIANLABS_TOOLS=""
 
+# ci/run-ci mounts the persistent pnpm store at /cache/pnpm-store and points npm_config_store_dir
+# at it, which pnpm 12 no longer reads; PNPM_CONFIG_STORE_DIR keeps pnpm on that store.
 ENV DEBIAN_FRONTEND=noninteractive \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     COREPACK_HOME=/usr/local/share/corepack \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    PNPM_CONFIG_STORE_DIR=/cache/pnpm-store \
     HOME=/home/ci \
     CI=true
 
@@ -33,6 +39,10 @@ RUN apt-get update \
  && chmod 0440 /etc/sudoers.d/ci \
  && rm -rf /var/lib/apt/lists/*
 
+# pnpm 12's launcher fetches its native binary into COREPACK_HOME on its first run, so pnpm runs
+# once here. The PNPM_EXTRA_VERSIONS are prepared too, and COREPACK_HOME stays writable for the
+# unprivileged CI user, so a project that pins another pnpm (a newer payload-markdown main, say)
+# gets it on demand inside its throwaway container instead of failing.
 RUN set -eux; \
     cd /tmp; \
     file="node-v${NODE_VERSION}-linux-x64.tar.xz"; \
@@ -42,8 +52,9 @@ RUN set -eux; \
     rm -f "$file"; \
     corepack enable; \
     corepack prepare "pnpm@${PNPM_VERSION}" --activate; \
-    chmod -R a+rX "$COREPACK_HOME"; \
-    node --version; pnpm --version
+    for version in $PNPM_EXTRA_VERSIONS; do corepack prepare "pnpm@${version}"; done; \
+    node --version; pnpm --version; \
+    chmod -R a+rwX "$COREPACK_HOME"
 
 # GitHub CLI (vlr github-release) and vl-release, from their signed APT repositories. Release
 # CI builds and uses its own pmdocs, so the image does not install the published one.

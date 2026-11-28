@@ -1,2 +1,35 @@
 packages:
   - packages/*
+
+# Dependencies whose install scripts may run (pnpm 12; was "pnpm.onlyBuiltDependencies").
+allowBuilds:
+  '@swc/core': true
+  esbuild: true
+  mongodb-memory-server: true
+  sharp: true
+  unrs-resolver: true
+
+# payload-markdown ships its agent skill in the package. This repository vendors that skill on
+# purpose (pnpm sync:pm-skill, checked in CI), so pnpm must not install it into agent directories.
+permissions:
+  '@valkyrianlabs/payload-markdown':
+    skills: false
+  payload-markdown:
+    skills: false
+
+# Supply-chain policy shared with every Valkyrian Labs project on pnpm 12 (the same lines as
+# valkyrianlabs/site-maint policy/pnpm-policy.yaml, without its deploy-only settings).
+#
+# pnpm 12 already defaults minimumReleaseAge to 1440 minutes, but non-strict: a too-new version is
+# silently added to minimumReleaseAgeExclude. Setting it explicitly makes it strict, so a
+# too-new version fails resolution, and a frozen install fails lockfile verification.
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+# Fail when a package's publish trust drops (e.g. it lost provenance / trusted publishing),
+# the signature of a hijacked maintainer account. Versions older than 30 days are not re-checked.
+trustPolicy: no-downgrade
+trustPolicyIgnoreAfter: 43200
+# No git or tarball-URL dependencies deep in the tree (pnpm 12 default, stated so it stays on).
+blockExoticSubdeps: true
+# Unapproved install scripts fail the install instead of being skipped (pnpm 12 default).
+strictDepBuilds: true
