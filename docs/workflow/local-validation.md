@@ -64,7 +64,18 @@ pmdocs plan --source main-docs
 pmdocs plan ./docs --source main-docs
 ```
 
-Without `--existing`, local planning assumes an empty target and reports creates. Pass `--publish` when the push will publish, `--existing-assets` to compare assets, and `--route-base` when the docs set lives in a group or uses product-nested routes. Server-side dry-runs (`pmdocs push --dry-run`) plan against current Payload records.
+Without `--existing`, local planning assumes an empty target and reports creates. Pass `--publish` when the push will publish, `--existing-assets` to compare assets, and `--route-base` when the docs set lives in a group or uses product-nested routes.
+
+Local checks cannot render Markdown. For the server's plan against current Payload records and
+its Markdown diagnostics (payload-markdown renderer findings, broken links and anchors), add the
+endpoint and credentials:
+
+```bash
+pmdocs plan ./docs --source main-docs --endpoint "$DOCS_SYNC_ENDPOINT" \
+  --key-id local-docs --private-key-env DOCS_SYNC_PRIVATE_KEY --strict
+```
+
+`--strict` exits 1 on any warning or error. See [Markdown diagnostics](/workflow/diagnostics).
 
 The native `pmdocs` binary is the supported CLI for docs validation, planning,
 key generation, and publishing. The npm package installs the Payload plugin and

@@ -148,6 +148,41 @@ const result = await payload.find({
 This keeps docs routing and nested Page routing independent. The docs adapter
 does not need the Pages `fullPath` field; only your fallback Pages query does.
 
+## Renderer Options
+
+`PayloadMarkdownDocsPage` renders Markdown with payload-markdown's
+`MarkdownRenderer` and the plugin defaults for the docs collection. To pass
+renderer options for docs pages only, use the optional props:
+
+```tsx
+import type { PayloadMarkdownDocsRendererOptions } from 'payload-markdown-docs/next'
+
+const docsRenderer: PayloadMarkdownDocsRendererOptions = {
+  code: { theme: 'github-dark' },
+  rendererProps: { colorScheme: 'dark' },
+  themes: { callout: { extendDefaults: true, items: [{ name: 'brand', classes: 'border-brand' }] } },
+}
+
+return <PayloadMarkdownDocsPage resolved={resolved} {...docsRenderer} />
+```
+
+- `themes`, `palettes`, `code` and `overrides` are forwarded as the same
+  `MarkdownRendererProps`.
+- `rendererProps` forwards any other `MarkdownRendererProps` (for example
+  `icons`, `colorScheme`, `className`, or a prop a later payload-markdown
+  adds); the named options win over the same keys in it. `markdown` always
+  comes from the page.
+- Without these props the page renders exactly as before.
+
+Pass the same object to `sync.diagnostics.renderer` in the plugin config, so
+sync checks see what readers see ([Sync config](/configuration/sync-config)).
+
+`rewritePayloadMarkdownDocsLinks` (with its `RewritePayloadMarkdownDocsLinksOptions`,
+`PayloadMarkdownDocsLinkDocsSet` and `PayloadMarkdownDocsLinkSourceDoc` types) is
+exported from `payload-markdown-docs/next` for apps that render docs Markdown
+themselves: it rewrites relative and docs-root links to docs routes the way the
+page does.
+
 ## Caching
 
 Production App Router pages can otherwise cache generated docs output. The sync

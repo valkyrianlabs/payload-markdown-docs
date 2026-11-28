@@ -97,6 +97,11 @@ when `pmdocs` is not installed.
 - Run validation before finishing docs edits.
 - Run plan when sync behavior, route changes, publishing, archive behavior, or
   delete behavior matters.
+- When endpoint and auth context are available, check rendering with the server:
+  `pmdocs plan --endpoint ... --strict` prints the payload-markdown renderer's
+  diagnostics and broken links/anchors as `path:line:col severity code message`
+  and exits 1 on any warning or error. Fix every reported line; do not silence
+  a diagnostic by changing the check (see `reference/sync.md`).
 - Do not directly mutate generated Payload records unless the user explicitly
   asks for admin-side overrides.
 - When connected to the site's MCP server, follow `reference/mcp.md`: doc
@@ -268,5 +273,6 @@ Before finishing:
 4. Confirm internal links are root-relative and route-aware.
 5. If directives changed, confirm them against the sibling `payload-markdown` skill.
 6. Run validate.
-7. Run plan when sync behavior matters.
-8. Report validation or plan failures instead of guessing.
+7. Run plan when sync behavior matters; with endpoint context, run
+   `pmdocs plan --endpoint ... --strict` and fix every diagnostic it prints.
+8. Report validation, plan or diagnostics failures instead of guessing.

@@ -468,6 +468,11 @@ Preview the sync plan:
 pmdocs plan --source payload-markdown-docs
 ```
 
+With `--endpoint` and push credentials, `plan` asks the server for a dry-run plan and prints
+its Markdown diagnostics (payload-markdown renderer findings, broken links and anchors) as
+`path:line:col severity code message`; `--strict` exits 1 on any warning or error, and
+`pmdocs push --strict` makes the server reject the sync before writing anything.
+
 Pass `--source` explicitly in CI. It must match the docs set slug in Payload
 Admin. The CLI can derive it from `GITHUB_REPOSITORY` when the docs set slug
 matches the repository name, but explicit source ids make workflow intent

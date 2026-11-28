@@ -120,6 +120,37 @@ without `--publish` reports asset creates and updates but does not apply them
 them. Asset removals always apply. Set `sync.applyAssetsOnDraftSync: true` to
 apply asset changes in non-publish syncs as earlier versions did.
 
+## Markdown Diagnostics
+
+Each dry run and sync renders the pages it creates or changes with
+payload-markdown's headless renderer (`payload-markdown/render`) and checks
+their links and anchors. The findings are returned to `pmdocs`, stored on the
+sync run (`diagnostics`) and summarized on the docs set. They never block a
+sync unless strict checks apply (`pmdocs --strict`, or the docs set's **Strict
+Markdown checks**). See [Markdown diagnostics](/workflow/diagnostics).
+
+Pages render with the docs collection's payload-markdown settings. When your
+docs page passes renderer options to `PayloadMarkdownDocsPage`, pass the same
+object here so the checks match what readers see:
+
+```ts
+import type { PayloadMarkdownDocsRendererOptions } from 'payload-markdown-docs/next'
+
+export const docsRenderer: PayloadMarkdownDocsRendererOptions = {
+  themes: { callout: { extendDefaults: true, items: [{ name: 'brand', classes: 'border-brand' }] } },
+}
+
+payloadMarkdownDocs({
+  sync: {
+    diagnostics: { renderer: docsRenderer },
+  },
+})
+```
+
+`sync.diagnostics: false` turns the checks off. Responses then report
+`status: "disabled"`, and strict syncs are rejected because they cannot be
+checked.
+
 ## Dry-Run Audit Records
 
 Every dry run records a sync run by default. Set `sync.auditDryRuns: false` to
