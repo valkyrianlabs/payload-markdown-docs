@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its superseded run; runs on main always finish. The
+# runners are shared by every valkyrianlabs repository, so a stale run only delays others.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # Build once, test in parallel. The `build` job compiles everything exactly once (plugin dist/,
 # the consumer package, native pmdocs, payload-markdown for the consumer smoke) and uploads the
 # output; `tests` and `consumer-smoke` download it and run side by side on the two runners.
@@ -31,11 +37,11 @@ jobs:
       run:
         shell: bash ./ci/run-ci bash -euo pipefail {0}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: valkyrianlabs/payload-markdown
           ref: main
@@ -45,7 +51,7 @@ jobs:
       # GitHub otherwise reports them only as a failed run with no jobs.
       - name: Lint workflows
         run: |
-          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
           ./actionlint -color -shellcheck=
 
       # The vl-release contract (release.toml, staged release docs, versions), so a broken
@@ -95,7 +101,7 @@ jobs:
         run: node scripts/verify-npm-packages.mjs --pack
 
       - name: Upload the build
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-build
           path: |
@@ -120,9 +126,9 @@ jobs:
     env:
       PAYLOAD_SECRET: ci-secret
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ci-build
 
@@ -149,14 +155,16 @@ jobs:
   consumer-smoke:
     name: Consumer smoke (all package names)
     needs: build
+    # A stuck job must not hold a shared runner for hours (run-ci's own limit is 3 h).
+    timeout-minutes: 30
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJSON('["self-hosted","Linux","X64","ubuntu-latest-lts"]') }}
     defaults:
       run:
         shell: bash ./ci/run-ci bash -euo pipefail {0}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ci-build
 
@@ -176,8 +184,14 @@ jobs:
               "build/npm-packages/valkyrianlabs-payload-markdown-docs-${version}.tgz" \
               "$docs" "$core" "$port" "$RUNNER_TEMP/consumer-smoke-$port"
           }
-          ci/run-parallel \
+          # One at a time: each combination runs a full `next build` (about 2 GB). Four at once
+          # exceed the runner unit's 8 GB MemoryHigh on the shared VPS, where the kernel then
+          # throttles them into a crawl that starves the host (2026-11-28).
+          for task in \
             "$(smoke payload-markdown-docs payload-markdown 3990)" \
             "$(smoke @valkyrianlabs/payload-markdown-docs @valkyrianlabs/payload-markdown 3991)" \
             "$(smoke payload-markdown-docs @valkyrianlabs/payload-markdown 3992)" \
             "$(smoke @valkyrianlabs/payload-markdown-docs payload-markdown 3993)"
+          do
+            ci/run-parallel "$task"
+          done

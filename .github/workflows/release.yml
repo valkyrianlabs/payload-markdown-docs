@@ -77,7 +77,7 @@ jobs:
       publish: ${{ steps.mode.outputs.publish }}
     steps:
       - name: Checkout the release ref
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
@@ -178,7 +178,7 @@ jobs:
       # A clean, digest-pinned stock Ubuntu image (not the CI image), as container root; apt runs
       # inside that throwaway container only.
       - name: Smoke install the Debian package
-        shell: bash ./ci/run-ci --image docker.io/library/ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55 --root bash -euo pipefail {0}
+        shell: bash ./ci/run-ci --image docker.io/library/ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b --root bash -euo pipefail {0}
         run: |
           apt-get update
           apt-get install -y ca-certificates
@@ -212,7 +212,7 @@ jobs:
           vlr release-body
 
       - name: Upload release artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pmdocs-release-${{ steps.state.outputs.version }}
           path: release
@@ -220,7 +220,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload the workflow-built pmdocs
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pmdocs-linux-amd64-${{ steps.state.outputs.version }}
           path: build-native/cli/pmdocs
@@ -240,13 +240,13 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Checkout the release tag
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
 
       - name: Download release artifacts
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pmdocs-release-${{ needs.build.outputs.version }}
           path: release
@@ -270,7 +270,7 @@ jobs:
       # Installs the just-published package from the APT repository into a clean, digest-pinned
       # stock Ubuntu container (as container root), never onto the host.
       - name: Smoke install the published APT package
-        shell: bash ./ci/run-ci --image docker.io/library/ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55 --root bash -euo pipefail {0}
+        shell: bash ./ci/run-ci --image docker.io/library/ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b --root bash -euo pipefail {0}
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
@@ -302,13 +302,13 @@ jobs:
       RELEASE_PUBLISH_MODE: ${{ vars.RELEASE_PUBLISH_MODE || 'enabled' }}
     steps:
       - name: Checkout the release tag
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
 
       - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: '.nvmrc'
 
@@ -316,7 +316,7 @@ jobs:
         run: bash .github/scripts/install-valkyrianlabs-tools.sh vl-release
 
       - name: Download release artifacts
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pmdocs-release-${{ needs.build.outputs.version }}
           path: release
@@ -342,13 +342,13 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout the release tag
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
 
       - name: Download release artifacts
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pmdocs-release-${{ needs.build.outputs.version }}
           path: release
@@ -371,20 +371,20 @@ jobs:
     environment: Production
     steps:
       - name: Checkout the release tag
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
 
       - name: Checkout the tap
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: valkyrianlabs/homebrew-tap
           path: homebrew-tap
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
 
       - name: Download release artifacts
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pmdocs-release-${{ needs.build.outputs.version }}
           path: release
@@ -409,12 +409,12 @@ jobs:
       url: ${{ env.DOCS_SYNC_ENDPOINT }}
     steps:
       - name: Checkout the release tag
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_REF }}
 
       - name: Download the workflow-built pmdocs
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pmdocs-linux-amd64-${{ needs.build.outputs.version }}
           path: .tools
@@ -441,14 +441,14 @@ jobs:
       # actor or RELEASE_FINALIZE_TOKEN. Publication is already complete when this runs; re-run
       # only this job after fixing permissions.
       - name: Checkout the release tag
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
           token: ${{ secrets.RELEASE_FINALIZE_TOKEN || github.token }}
 
       - name: Download release artifacts
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pmdocs-release-${{ needs.build.outputs.version }}
           path: release
