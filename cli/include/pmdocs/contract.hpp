@@ -128,6 +128,9 @@ struct ProjectValidation {
 
 struct ValidationResult {
   std::vector<ValidatedAsset> assets;
+  // The manifest `checks` object (false when absent or invalid).
+  bool checks_full = false;
+  bool checks_strict = false;
   std::string delete_behavior = "archive";
   std::vector<ValidatedFile> files;
   bool mode_dry_run = true;

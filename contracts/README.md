@@ -36,7 +36,7 @@ Each file is a JSON object with `contractVersion` (currently `1`), a
 | `titles.json` | title inference from the first H1, filename fallback, frontmatter title precedence |
 | `frontmatter.json` | the supported YAML subset, issue/warning codes **and messages**, body content |
 | `asset-routes.json` | asset route derivation and confinement of client-supplied routes |
-| `manifests.json` | whole-manifest validation (issue/warning codes and paths, in order), derived routes/titles, in-manifest route collisions, the optional `project` object |
+| `manifests.json` | whole-manifest validation (issue/warning codes and paths, in order), derived routes/titles, in-manifest route collisions, the optional `project` and `checks` objects |
 | `signing.json` | SHA-256, canonical signing string, endpoint path extraction, deterministic Ed25519 request signatures (RFC 8032 test key in PEM, base64 DER and OpenSSH form) |
 | `limits.json` | compact JSON request-body serialization (byte length and SHA-256) and the body-size decision |
 | `content-types.json` | the asset content-type allowlist and extension mapping |
@@ -192,3 +192,22 @@ both sides validate the normalized wire object with the same rules.
   warning: an existing file is authoritative and clears the synced stack.
 - Unknown top-level keys warn with the key as the path. Unknown `[project]` keys
   warn as `project.<key>`.
+
+### Sync checks
+
+`pmdocs push --strict` / `--full-check` (and `pmdocs plan --endpoint ... --strict`) send the
+optional manifest key `checks`. Without those flags the key is absent and the request body is
+byte-identical to older clients'. Older servers ignore it (they accept unknown manifest keys).
+
+```json
+{ "checks": { "strict": true, "full": true } }
+```
+
+- `checks` absent: both flags are false; the docs set's own setting (Strict Markdown checks)
+  still applies on the server.
+- `checks` present but not an object (including `null`): `invalid_checks` (path `checks`).
+- `strict`, `full`: optional booleans. Any other type is `invalid_checks` (path
+  `checks.strict` / `checks.full`).
+- Unknown keys are dropped with an `unknown_checks_field` warning (path `checks.<key>`), so newer
+  clients can add checks without breaking older servers.
+- In whole-manifest validation, `checks` is validated after `project`.

@@ -31,8 +31,20 @@ export type DocsManifestAsset = {
   sha256?: string
 }
 
+/**
+ * Optional sync checks a client asks for (`pmdocs --strict`, `--full-check`). Absent means the
+ * docs set's own settings apply; older servers ignore the key.
+ */
+export type DocsManifestChecks = {
+  /** Render every page, not only the pages this sync creates or changes. */
+  full?: boolean
+  /** Fail on warning-or-worse diagnostics: a dry run reports failure, a sync is rejected. */
+  strict?: boolean
+}
+
 export type DocsManifest = {
   assets?: DocsManifestAsset[]
+  checks?: DocsManifestChecks
   deleteBehavior?: DocsDeleteBehavior
   files: DocsManifestFile[]
   mode?: DocsSyncMode
@@ -63,6 +75,8 @@ export type ValidatedDocsManifestAsset = {
 
 export type ValidatedDocsManifest = {
   assets: ValidatedDocsManifestAsset[]
+  /** Normalized `checks`; both false when the manifest has none. */
+  checks: Required<DocsManifestChecks>
   deleteBehavior: DocsDeleteBehavior
   files: ValidatedDocsManifestFile[]
   mode: DocsSyncMode

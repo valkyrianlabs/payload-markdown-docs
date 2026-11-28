@@ -163,6 +163,11 @@ describe('contract vectors: manifests', () => {
       if (result.data.project) {
         actual.project = result.data.project
       }
+
+      // Normalized checks are compared only for cases that send them.
+      if ('checks' in manifest) {
+        actual.checks = result.data.checks
+      }
     }
 
     expect(actual).toEqual(testCase.expect)

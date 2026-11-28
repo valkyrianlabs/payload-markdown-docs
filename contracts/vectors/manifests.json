@@ -2074,6 +2074,241 @@
         ],
         "warnings": []
       }
+    },
+    {
+      "name": "checks: strict and full are read",
+      "manifest": {
+        "version": 1,
+        "source": {
+          "id": "main-docs"
+        },
+        "files": [
+          {
+            "content": "# Home\n",
+            "path": "index.md",
+            "sha256": "7d48eefbcff2495cc4b0cd99ea783bbc46184d78af064c56e1a7dc7ae9dba3aa"
+          }
+        ],
+        "checks": {
+          "strict": true,
+          "full": true
+        }
+      },
+      "options": {
+        "routeBase": "/main-docs",
+        "assetRouteBase": "/plugins/main-docs"
+      },
+      "expect": {
+        "ok": true,
+        "issues": [],
+        "warnings": [],
+        "files": [
+          {
+            "path": "index.md",
+            "route": "/main-docs",
+            "title": "Home"
+          }
+        ],
+        "assets": [],
+        "routeCollisions": [],
+        "checks": {
+          "full": true,
+          "strict": true
+        }
+      }
+    },
+    {
+      "name": "checks: an empty object asks for nothing",
+      "manifest": {
+        "version": 1,
+        "source": {
+          "id": "main-docs"
+        },
+        "files": [
+          {
+            "content": "# Home\n",
+            "path": "index.md",
+            "sha256": "7d48eefbcff2495cc4b0cd99ea783bbc46184d78af064c56e1a7dc7ae9dba3aa"
+          }
+        ],
+        "checks": {}
+      },
+      "options": {
+        "routeBase": "/main-docs",
+        "assetRouteBase": "/plugins/main-docs"
+      },
+      "expect": {
+        "ok": true,
+        "issues": [],
+        "warnings": [],
+        "files": [
+          {
+            "path": "index.md",
+            "route": "/main-docs",
+            "title": "Home"
+          }
+        ],
+        "assets": [],
+        "routeCollisions": [],
+        "checks": {
+          "full": false,
+          "strict": false
+        }
+      }
+    },
+    {
+      "name": "checks: unknown fields warn (newer client, older contract)",
+      "manifest": {
+        "version": 1,
+        "source": {
+          "id": "main-docs"
+        },
+        "files": [
+          {
+            "content": "# Home\n",
+            "path": "index.md",
+            "sha256": "7d48eefbcff2495cc4b0cd99ea783bbc46184d78af064c56e1a7dc7ae9dba3aa"
+          }
+        ],
+        "checks": {
+          "strict": true,
+          "budgetMs": 500,
+          "anchors": "rows"
+        }
+      },
+      "options": {
+        "routeBase": "/main-docs",
+        "assetRouteBase": "/plugins/main-docs"
+      },
+      "expect": {
+        "ok": true,
+        "issues": [],
+        "warnings": [
+          {
+            "code": "unknown_checks_field",
+            "path": "checks.budgetMs"
+          },
+          {
+            "code": "unknown_checks_field",
+            "path": "checks.anchors"
+          }
+        ],
+        "files": [
+          {
+            "path": "index.md",
+            "route": "/main-docs",
+            "title": "Home"
+          }
+        ],
+        "assets": [],
+        "routeCollisions": [],
+        "checks": {
+          "full": false,
+          "strict": true
+        }
+      }
+    },
+    {
+      "name": "checks: flags must be booleans",
+      "manifest": {
+        "version": 1,
+        "source": {
+          "id": "main-docs"
+        },
+        "files": [
+          {
+            "content": "# Home\n",
+            "path": "index.md",
+            "sha256": "7d48eefbcff2495cc4b0cd99ea783bbc46184d78af064c56e1a7dc7ae9dba3aa"
+          }
+        ],
+        "checks": {
+          "strict": "yes",
+          "full": 1
+        }
+      },
+      "options": {
+        "routeBase": "/main-docs",
+        "assetRouteBase": "/plugins/main-docs"
+      },
+      "expect": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "invalid_checks",
+            "path": "checks.strict"
+          },
+          {
+            "code": "invalid_checks",
+            "path": "checks.full"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "checks must be an object",
+      "manifest": {
+        "version": 1,
+        "source": {
+          "id": "main-docs"
+        },
+        "files": [
+          {
+            "content": "# Home\n",
+            "path": "index.md",
+            "sha256": "7d48eefbcff2495cc4b0cd99ea783bbc46184d78af064c56e1a7dc7ae9dba3aa"
+          }
+        ],
+        "checks": [
+          "strict"
+        ]
+      },
+      "options": {
+        "routeBase": "/main-docs",
+        "assetRouteBase": "/plugins/main-docs"
+      },
+      "expect": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "invalid_checks",
+            "path": "checks"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "checks: null is not an object",
+      "manifest": {
+        "version": 1,
+        "source": {
+          "id": "main-docs"
+        },
+        "files": [
+          {
+            "content": "# Home\n",
+            "path": "index.md",
+            "sha256": "7d48eefbcff2495cc4b0cd99ea783bbc46184d78af064c56e1a7dc7ae9dba3aa"
+          }
+        ],
+        "checks": null
+      },
+      "options": {
+        "routeBase": "/main-docs",
+        "assetRouteBase": "/plugins/main-docs"
+      },
+      "expect": {
+        "ok": false,
+        "issues": [
+          {
+            "code": "invalid_checks",
+            "path": "checks"
+          }
+        ],
+        "warnings": []
+      }
     }
   ]
 }

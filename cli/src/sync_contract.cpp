@@ -2843,6 +2843,35 @@ ValidationResult validate_manifest(const json& manifest, const ValidationOptions
     }
   }
 
+  // After project (contracts/README.md, "Sync checks"): src/sync/validate.ts validateChecks.
+  if (manifest.contains("checks")) {
+    const auto& checks = manifest["checks"];
+
+    if (!checks.is_object()) {
+      result.issues.push_back(make_issue("invalid_checks", "Manifest checks must be an object with optional boolean strict and full.", "checks"));
+    } else {
+      for (const auto& [key, value] : checks.items()) {
+        (void)value;
+        if (key != "strict" && key != "full") {
+          result.warnings.push_back(make_issue("unknown_checks_field", "Unknown manifest checks field \"checks." + key + "\" is ignored.", "checks." + key));
+        }
+      }
+
+      for (const auto* flag : {"strict", "full"}) {
+        if (!checks.contains(flag)) {
+          continue;
+        }
+
+        if (!checks[flag].is_boolean()) {
+          result.issues.push_back(make_issue("invalid_checks", std::string{"Manifest checks."} + flag + " must be a boolean.", std::string{"checks."} + flag));
+          continue;
+        }
+
+        (std::string_view{flag} == "strict" ? result.checks_strict : result.checks_full) = checks[flag].get<bool>();
+      }
+    }
+  }
+
   if (total_bytes > options.max_total_bytes) {
     result.issues.push_back(make_issue("manifest_too_large", "Manifest content exceeds maximum total size of " + std::to_string(options.max_total_bytes) + " bytes."));
   }

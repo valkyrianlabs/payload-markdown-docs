@@ -260,6 +260,11 @@ TEST_CASE("contract vectors: manifests") {
       actual["project"] = *result.project;
     }
 
+    // Normalized checks are compared only for cases that send them.
+    if (result.ok && manifest.contains("checks")) {
+      actual["checks"] = {{"full", result.checks_full}, {"strict", result.checks_strict}};
+    }
+
     CHECK(plain(actual) == plain(test_case["expect"]));
   }
 }
