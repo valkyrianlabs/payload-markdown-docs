@@ -4,10 +4,32 @@ export type RawDocsSetRecord = {
   routeMode?: 'docs-root' | 'product-nested'
   slug?: string
   sync?: {
+    diagnostics?: unknown
     lastStatus?: 'failed' | 'pending' | 'success' | null
     lastSyncedAt?: null | string
   }
   title?: string
+}
+
+/** Diagnostics of the last applied sync, as the manager shows them. */
+export type DocsSetManagerDiagnostics = {
+  checkedAt?: string
+  counts: { error: number; info: number; warning: number }
+  items: Array<{
+    code?: string
+    column?: number
+    line?: number
+    message: string
+    path?: string
+    severity: string
+    source: string
+  }>
+  pages: { checked: number; total: number; unchecked: number }
+  scope: string
+  status: string
+  strict: boolean
+  syncRunId?: string
+  total: number
 }
 
 export type RawDocsGroupRecord = {
@@ -80,6 +102,7 @@ export type DocsSetManagerData = {
     withOverrides: number
   }
   sync?: {
+    diagnostics?: DocsSetManagerDiagnostics
     lastStatus?: 'failed' | 'pending' | 'success'
     lastSyncedAt?: string
   }

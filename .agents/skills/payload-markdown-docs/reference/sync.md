@@ -17,6 +17,20 @@ Important concepts:
 - `sync.allowHardDelete: true` is required for hard delete.
 - Archive is safer than delete.
 - Manual edit conflicts abort before writes.
+- Every dry run and sync renders the pages it creates or changes with
+  payload-markdown and reports the renderer's diagnostics plus broken links
+  (`broken_link`) and anchors (`broken_anchor`). They are informational unless
+  strict checks apply.
+- Strict checks (`--strict`, or the docs set setting "Strict Markdown checks")
+  check every page; the server then rejects a sync with any warning or error
+  (`diagnostics_failed`, no docs written, a failed sync run records why), and a
+  dry run exits 1. Pages the render budget left unchecked
+  (`check_budget_exhausted`) fail strict checks too; report that instead of
+  retrying in a loop.
+- Anchors: raw-HTML ids are rendered as `user-content-<id>`; link to that form.
+- Diagnostics are payload-markdown's own findings. Do not work around them
+  (for example by dropping `--strict` or turning the docs set setting off);
+  fix the Markdown, or report the finding if it looks wrong.
 
 Ed25519 signed pushes verify:
 

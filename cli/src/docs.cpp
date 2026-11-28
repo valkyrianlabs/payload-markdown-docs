@@ -1028,27 +1028,27 @@ std::string format_failure_details(const json& details) {
   if (!details["issues"].empty()) {
     out << "\nIssues:\n";
     for (const auto& item : details["issues"]) {
-      const auto path = json_text(item, "path");
-      const auto code = json_text(item, "code");
+      const auto path = contract::terminal_safe(json_text(item, "path"));
+      const auto code = contract::terminal_safe(json_text(item, "code"));
       const auto severity = json_text(item, "severity");
       std::string tag = severity == "warning" ? "warning" : "";
       if (!code.empty()) {
         tag += (tag.empty() ? "" : ": ") + code;
       }
-      out << "- " << (path.empty() ? "" : path + ": ") << json_text(item, "message") << (tag.empty() ? "" : " [" + tag + "]") << "\n";
+      out << "- " << (path.empty() ? "" : path + ": ") << contract::terminal_safe(json_text(item, "message")) << (tag.empty() ? "" : " [" + tag + "]") << "\n";
     }
   }
 
   if (!details["routeCollisions"].empty()) {
     out << "\nRoute collisions:\n";
     for (const auto& item : details["routeCollisions"]) {
-      const auto reason = json_text(item, "reason");
-      out << "- " << json_text(item, "route") << (reason.empty() ? "" : " (" + reason + ")");
+      const auto reason = contract::terminal_safe(json_text(item, "reason"));
+      out << "- " << contract::terminal_safe(json_text(item, "route")) << (reason.empty() ? "" : " (" + reason + ")");
       if (item.is_object() && item.contains("paths") && item["paths"].is_array() && !item["paths"].empty()) {
         std::vector<std::string> paths;
         for (const auto& path : item["paths"]) {
           if (path.is_string()) {
-            paths.push_back(path.get<std::string>());
+            paths.push_back(contract::terminal_safe(path.get<std::string>()));
           }
         }
         out << ": ";
@@ -1063,8 +1063,8 @@ std::string format_failure_details(const json& details) {
   if (!details["conflicts"].empty()) {
     out << "\nConflicts:\n";
     for (const auto& item : details["conflicts"]) {
-      const auto route = json_text(item, "route");
-      out << "- " << json_text(item, "sourcePath") << ": " << json_text(item, "reason")
+      const auto route = contract::terminal_safe(json_text(item, "route"));
+      out << "- " << contract::terminal_safe(json_text(item, "sourcePath")) << ": " << contract::terminal_safe(json_text(item, "reason"))
           << (route.empty() ? "" : " (" + route + ")") << "\n";
     }
   }
@@ -1078,14 +1078,14 @@ std::string format_server_failure(const HttpResponse& response) {
 
     if (response.body.contains("error") && response.body["error"].is_object()
         && response.body["error"].contains("message") && response.body["error"]["message"].is_string()) {
-      return response.body["error"]["message"].get<std::string>() + "\n" + details;
+      return contract::terminal_safe(response.body["error"]["message"].get<std::string>()) + "\n" + details;
     }
 
     if (response.body.contains("errors") && response.body["errors"].is_array()) {
       std::vector<std::string> messages;
       for (const auto& error : response.body["errors"]) {
         if (error.is_object() && error.contains("message") && error["message"].is_string()) {
-          messages.push_back(error["message"].get<std::string>());
+          messages.push_back(contract::terminal_safe(error["message"].get<std::string>()));
         }
       }
 
@@ -1104,7 +1104,12 @@ std::string format_server_failure(const HttpResponse& response) {
   if (!text.empty()) {
     std::ostringstream out;
     out << "Sync request failed with HTTP status " << response.status << ".\n\n";
-    out << "Response body:\n" << text << "\n";
+    // Line by line, so the body keeps its shape but never sends control sequences.
+    std::istringstream lines{text};
+    out << "Response body:\n";
+    for (std::string line; std::getline(lines, line);) {
+      out << contract::terminal_safe(line) << "\n";
+    }
     return out.str();
   }
 
@@ -1174,7 +1179,7 @@ std::string add_audience_query_param(const std::string& request_url, const std::
   return base + separator + "audience=" + url_encode_query_value(audience) + fragment;
 }
 
-std::string read_github_oidc_token(const PushCommandOptions& options, const std::string& source_id) {
+std::string read_github_oidc_token(const SyncEndpointOptions& options, const std::string& source_id) {
   if (options.oidc_token_env) {
     const auto* value = std::getenv(options.oidc_token_env->c_str());
     if (value == nullptr || *value == '\0') {
@@ -1903,10 +1908,14 @@ json build_manifest(
   const DocsCommandOptions& options,
   const std::optional<std::string>& delete_behavior = std::nullopt,
   const std::optional<std::string>& mode = std::nullopt,
-  const std::optional<bool>& publish = std::nullopt
+  const std::optional<bool>& publish = std::nullopt,
+  const std::optional<json>& checks = std::nullopt
 ) {
   json manifest = json::object();
-  manifest["version"] = 1;
+  // Version 2 marks a request that requires strict checks: servers that predate sync
+  // diagnostics reject it before doing anything (contracts/README.md, "Sync checks").
+  const auto strict = checks && checks->contains("strict") && (*checks)["strict"].is_boolean() && (*checks)["strict"].get<bool>();
+  manifest["version"] = strict ? 2 : 1;
   manifest["source"] = source_to_json(source_id, options);
   if (package.project) {
     manifest["project"] = *package.project;
@@ -1919,6 +1928,10 @@ json build_manifest(
   }
   if (publish) {
     manifest["publish"] = *publish;
+  }
+  // Sent only for --strict / --full-check, so other request bodies stay byte-identical.
+  if (checks) {
+    manifest["checks"] = *checks;
   }
   manifest["assets"] = json::array();
   manifest["files"] = json::array();
@@ -2575,6 +2588,132 @@ std::string format_project_report(const json& report) {
     + (applied ? "" : " (not applied)") + "\n";
 }
 
+// The manifest `checks` object for --strict / --full-check (contracts/README.md, "Sync checks").
+std::optional<json> checks_for(const SyncEndpointOptions& remote) {
+  if (!remote.strict && !remote.full_check) {
+    return std::nullopt;
+  }
+
+  json checks = json::object();
+  if (remote.full_check) {
+    checks["full"] = true;
+  }
+  if (remote.strict) {
+    checks["strict"] = true;
+  }
+
+  return checks;
+}
+
+constexpr std::string_view kDiagnosticsUnavailableMessage =
+  "The server did not report Markdown diagnostics, so --strict could not be enforced.";
+
+constexpr std::string_view kStrictRefusedMessage =
+  "The server predates sync diagnostics (payload-markdown-docs < 1.4.0) and refused the strict request "
+  "(manifest version 2) before doing anything: nothing was written. Upgrade payload-markdown-docs on the "
+  "server, or run without --strict.";
+
+// An older server's answer to a strict request: invalid_manifest with an invalid_version issue.
+bool is_strict_refusal(const HttpResponse& response) {
+  if (!response.has_json || !response.body.is_object() || !response.body.contains("error") || !response.body["error"].is_object()) {
+    return false;
+  }
+
+  const auto& error = response.body["error"];
+  if (json_text(error, "code") != "invalid_manifest" || !error.contains("issues") || !error["issues"].is_array()) {
+    return false;
+  }
+
+  for (const auto& issue_json : error["issues"]) {
+    if (json_text(issue_json, "code") == "invalid_version") {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+std::string plural(long long count, std::string_view word) {
+  return std::to_string(count) + " " + std::string{word} + (count == 1 ? "" : "s");
+}
+
+// The diagnostics section of plan/push output: a summary line, then one
+// `path:line:col severity code message` line per finding, grouped by file.
+std::string format_diagnostics_section(
+  const std::optional<contract::DiagnosticsReport>& report,
+  bool strict_requested,
+  bool checks_requested
+) {
+  std::ostringstream out;
+
+  if (!report) {
+    // Older servers: mentioned only when checks were asked for (the --strict error says more).
+    if (strict_requested || checks_requested) {
+      out << "Diagnostics: not reported (server predates sync diagnostics, payload-markdown-docs < 1.4.0)\n";
+    }
+    return out.str();
+  }
+
+  if (report->status == "disabled") {
+    out << "Diagnostics: turned off on the server (sync.diagnostics: false)\n";
+  } else {
+    std::vector<std::string> counts;
+    if (report->errors > 0) {
+      counts.push_back(plural(report->errors, "error"));
+    }
+    if (report->warnings > 0) {
+      counts.push_back(plural(report->warnings, "warning"));
+    }
+    if (report->infos > 0) {
+      counts.push_back(std::to_string(report->infos) + " info");
+    }
+
+    std::string joined;
+    for (const auto& part : counts) {
+      joined += (joined.empty() ? "" : ", ") + part;
+    }
+
+    out << "Diagnostics: " << (joined.empty() ? std::string{"none"} : joined) << " ("
+        << (report->scope == "full" ? "full check" : "changed pages") << ", "
+        << report->pages_checked << " of " << plural(report->pages_total, "page") << " checked"
+        << (report->pages_unchecked > 0 ? ", " + std::to_string(report->pages_unchecked) + " not checked (render budget)" : "")
+        << (report->status == "failed" ? ", check failed" : "") << ")\n";
+  }
+
+  for (const auto& ignored : report->ignored) {
+    out << "Ignored by the server: " << contract::terminal_safe(ignored) << "\n";
+  }
+
+  if (report->strict || strict_requested) {
+    out << "Strict checks: " << (report->passed ? "passed" : "failed") << "\n";
+  }
+
+  std::optional<std::string> group;
+  for (const auto& item : report->items) {
+    const auto path = item.path.value_or("");
+    if (!group || *group != path) {
+      out << "\n";
+      group = path;
+    }
+    out << contract::format_diagnostic(item) << "\n";
+  }
+
+  if (report->omitted > 0) {
+    out << "\n... and " << report->omitted << " more (the sync run has every item)\n";
+  }
+
+  return out.str();
+}
+
+// The `diagnostics` object of --json output: the server's report as sent, or null.
+json diagnostics_to_json(const HttpResponse& response) {
+  if (response.has_json && response.body.is_object() && response.body.contains("diagnostics") && response.body["diagnostics"].is_object()) {
+    return response.body["diagnostics"];
+  }
+
+  return nullptr;
+}
+
 CommandResult validate_or_manifest(const DocsCommandOptions& options, bool print_manifest) {
   try {
     const auto source_id = source_id_for(options);
@@ -2881,7 +3020,366 @@ CommandResult run_manifest_command(const DocsCommandOptions& options) {
   return validate_or_manifest(options, true);
 }
 
+namespace {
+
+struct RemoteSyncRequest {
+  std::string_view command;  // "push" or "plan"
+  std::optional<std::string> delete_behavior;
+  bool dry_run = false;
+  bool publish = false;
+  bool strict_routes = false;
+};
+
+CommandResult run_remote_sync(const DocsCommandOptions& docs, const SyncEndpointOptions& remote, const RemoteSyncRequest& call) {
+  // Warnings for stderr; kept outside the try so late failures still show them.
+  std::string notices;
+  const auto& options = remote;
+
+  try {
+    if (options.endpoint.empty()) {
+      return {
+        .exit_code = 1,
+        .stderr_text = std::string{call.command == "push" ? "Push" : "Plan"} + " requires --endpoint <url>.\n",
+      };
+    }
+
+    const auto endpoint = validate_endpoint_url(options.endpoint);
+
+    if (const auto error = insecure_endpoint_error(endpoint, options.allow_insecure_http)) {
+      return {
+        .exit_code = 1,
+        .stderr_text = *error,
+      };
+    }
+
+    if (call.delete_behavior && !is_valid_delete_behavior(*call.delete_behavior)) {
+      return {
+        .exit_code = 1,
+        .stderr_text = "--delete-behavior for " + std::string{call.command} + " must be archive, delete, draft, or ignore.\n",
+      };
+    }
+
+    if (options.github_oidc) {
+      if (options.key_id) {
+        return {
+          .exit_code = 1,
+          .stderr_text = "Do not use --key-id with --github-oidc.\n",
+        };
+      }
+
+      if (options.private_key_file || options.private_key_env) {
+        return {
+          .exit_code = 1,
+          .stderr_text = "Do not use Ed25519 private key flags with --github-oidc.\n",
+        };
+      }
+    } else {
+      if (!options.key_id) {
+        return {
+          .exit_code = 1,
+          .stderr_text = std::string{call.command == "push" ? "Push" : "Plan --endpoint"} + " requires --key-id <id>.\n",
+        };
+      }
+
+      if (options.private_key_file && options.private_key_env) {
+        return {
+          .exit_code = 1,
+          .stderr_text = "Use either --private-key-file or --private-key-env, not both.\n",
+        };
+      }
+
+      if (!options.private_key_file && !options.private_key_env) {
+        return {
+          .exit_code = 1,
+          .stderr_text = std::string{call.command == "push" ? "Push" : "Plan --endpoint"} + " requires --private-key-file or --private-key-env.\n",
+        };
+      }
+    }
+
+    const auto source_id = source_id_for(docs);
+    const auto package = collect_publish_package(docs, source_id);
+    const auto mode = call.dry_run ? std::string{"dry-run"} : std::string{"sync"};
+    const auto delete_behavior = call.delete_behavior.value_or("archive");
+    const auto manifest = build_manifest(
+      package,
+      source_id,
+      docs,
+      delete_behavior,
+      mode,
+      call.publish,
+      checks_for(remote)
+    );
+    auto validation = validate_manifest(manifest, docs, source_id);
+    merge_package_findings(validation, package);
+    add_route_collision_findings(validation, true);
+    const auto body = manifest.dump();
+    check_body_size(validation, body.size(), docs, true);
+
+    if (!validation.ok) {
+      return {
+        .exit_code = 1,
+        .stderr_text = "Manifest is invalid.\n\nErrors:\n" + format_issues(validation.issues) + "\n",
+      };
+    }
+
+    notices += format_warnings_block(validation.warnings);
+    if (call.command == "push" && !package.assets.empty() && !has_public_asset_routes()) {
+      if (call.strict_routes) {
+        return {
+          .exit_code = 1,
+          .stderr_text = std::string{kMissingAssetRoutesWarning},
+        };
+      }
+
+      notices += kMissingAssetRoutesWarning;
+    }
+
+    SignedDocsRequest request;
+
+    if (options.github_oidc) {
+      const auto token = read_github_oidc_token(options, source_id);
+      request = {
+        .body = body,
+        .headers = {
+          {"Authorization", "Bearer " + token},
+          {"Content-Type", "application/json"},
+          {"X-VL-MD-DOCS-Body-SHA256", sha256_hex(body)},
+        },
+      };
+    } else {
+      std::string private_key;
+      if (options.private_key_env) {
+        const auto* value = std::getenv(options.private_key_env->c_str());
+        if (value == nullptr || *value == '\0') {
+          return {
+            .exit_code = 1,
+            .stderr_text = "Environment variable \"" + *options.private_key_env + "\" is not set.\n",
+          };
+        }
+        private_key = value;
+      } else {
+        try {
+          notices += private_key_permission_warning(*options.private_key_file);
+          private_key = read_file(*options.private_key_file);
+        } catch (const std::exception& error) {
+          return {
+            .exit_code = 1,
+            .stderr_text = notices + "Could not read private key file: " + error.what() + "\n",
+          };
+        }
+      }
+
+      request = sign_docs_sync_request(
+        body,
+        endpoint,
+        *options.key_id,
+        private_key,
+        random_uuid_v4(),
+        current_iso_timestamp()
+      );
+    }
+
+    const auto response = curl_json_request("POST", endpoint, request.headers, request.body);
+    const auto response_ok = response.ok && response.has_json && response.body.is_object()
+      && response.body.contains("ok") && response.body["ok"].is_boolean() && response.body["ok"].get<bool>();
+    const auto project_sent = manifest.contains("project");
+    const auto project_reported = response_ok && response.body.contains("project") && response.body["project"].is_object();
+    const auto diagnostics = response.has_json ? contract::parse_diagnostics_report(response.body) : std::nullopt;
+    // The server's strict verdict (from --strict or the docs set setting), or --strict
+    // against a server that did not check. Only answered requests are judged.
+    const auto answered = response_ok || diagnostics.has_value();
+    const auto diagnostics_failed = answered && contract::diagnostics_failed(diagnostics, remote.strict);
+    const auto diagnostics_unavailable = response_ok && remote.strict && !diagnostics;
+
+    // Older servers ignore `project` without saying so (they accept unknown manifest keys).
+    if (response_ok && project_sent && !project_reported) {
+      notices += kProjectNotAcknowledgedWarning;
+    }
+
+    // Strict requests use manifest version 2, which older servers refuse before doing anything.
+    const auto strict_refused = remote.strict && !response_ok && is_strict_refusal(response);
+
+    if (strict_refused) {
+      notices += "Error: " + std::string{kStrictRefusedMessage} + "\n";
+    }
+
+    // A server that accepted a strict request but sent no diagnostics (should not happen).
+    if (diagnostics_unavailable) {
+      notices += "Error: " + std::string{kDiagnosticsUnavailableMessage} + "\n";
+    }
+
+    if (docs.print_json) {
+      json output = {
+        {"endpoint", endpoint},
+        {"mode", mode},
+        {"package", package_summary_to_json(package.summary)},
+        {"response", response.has_json ? response.body : json(nullptr)},
+        {"sourceId", source_id},
+        {"status", response.status},
+      };
+
+      if (project_sent) {
+        output["project"] = {
+          {"acknowledged", project_reported},
+          {"sent", true},
+        };
+
+        if (response_ok && !project_reported) {
+          output["warnings"] = json::array({issue_to_json(issue(
+            "project_not_acknowledged",
+            "The server ignored the project metadata from stack.toml (payload-markdown-docs < 1.3.0): docs were synced, the stack, title and description were not."
+          ))});
+        }
+      }
+
+      if (diagnostics_unavailable || strict_refused) {
+        if (!output.contains("warnings")) {
+          output["warnings"] = json::array();
+        }
+        output["warnings"].push_back(issue_to_json(issue(
+          "diagnostics_unavailable",
+          std::string{strict_refused ? kStrictRefusedMessage : kDiagnosticsUnavailableMessage}
+        )));
+      }
+
+      // The server's report as sent (null from servers before 1.4), and the verdict.
+      output["diagnostics"] = diagnostics_to_json(response);
+      output["diagnosticsFailed"] = diagnostics_failed;
+
+      if (!response_ok) {
+        // Normalized failure details; arrays are empty when the server sent none.
+        output["failure"] = failure_details_to_json(response);
+      }
+
+      return {
+        .exit_code = response_ok && !diagnostics_failed ? 0 : 1,
+        .stdout_text = json_string(output, docs.pretty),
+        .stderr_text = notices,
+      };
+    }
+
+    if (!response_ok) {
+      // A rejected strict sync carries the full diagnostics: print those instead of the
+      // per-issue summary the server adds for older clients.
+      if (diagnostics) {
+        const auto message = response.has_json && response.body.is_object() && response.body.contains("error")
+            && response.body["error"].is_object()
+          ? json_text(response.body["error"], "message")
+          : std::string{};
+
+        return {
+          .exit_code = 1,
+          .stderr_text = notices + (message.empty() ? "Sync request failed with HTTP status " + std::to_string(response.status) + "." : contract::terminal_safe(message))
+            + "\n\n" + format_diagnostics_section(diagnostics, remote.strict, remote.full_check),
+        };
+      }
+
+      return {
+        .exit_code = 1,
+        .stderr_text = notices + (strict_refused ? std::string{} : format_server_failure(response)),
+      };
+    }
+
+    const auto summary = response.body.contains("summary") && response.body["summary"].is_object()
+      ? response.body["summary"]
+      : json::object();
+    const auto response_delete_behavior = response.body.contains("deleteBehavior") && response.body["deleteBehavior"].is_string()
+      ? response.body["deleteBehavior"].get<std::string>()
+      : delete_behavior;
+    const auto response_publish_requested = response.body.contains("publishRequested") && response.body["publishRequested"].is_boolean()
+      ? response.body["publishRequested"].get<bool>()
+      : call.publish;
+
+    const auto summary_count = [&summary](std::string_view key) -> int {
+      const auto key_string = std::string{key};
+      return summary.contains(key_string) && summary[key_string].is_number_integer()
+        ? summary[key_string].get<int>()
+        : 0;
+    };
+
+    std::ostringstream out;
+    out << "pmdocs " << call.command << "\n\n";
+    out << "Endpoint: " << endpoint << "\n";
+    out << "Mode: " << mode << "\n";
+    out << "Source: " << source_id << "\n";
+    out << "Publish requested: " << (response_publish_requested ? "yes" : "no") << "\n";
+    out << "Delete behavior: " << response_delete_behavior << "\n\n";
+    out << "Create: " << summary_count("create") << "\n";
+    out << "Update: " << summary_count("update") << "\n";
+    out << "Unchanged: " << summary_count("unchanged") << "\n";
+    out << "Archive: " << summary_count("archive") << "\n";
+    out << "Delete: " << summary_count("delete") << "\n";
+    out << "Draft: " << summary_count("draft") << "\n";
+    out << "Asset create: " << summary_count("assetCreate") << "\n";
+    out << "Asset update: " << summary_count("assetUpdate") << "\n";
+    out << "Asset unchanged: " << summary_count("assetUnchanged") << "\n";
+    out << "Asset archive: " << summary_count("assetArchive") << "\n";
+    out << "Asset delete: " << summary_count("assetDelete") << "\n";
+    out << "Warnings: " << summary_count("warnings") << "\n\n";
+    out << "Status: " << (mode == "sync" ? "applied" : "accepted") << "\n";
+
+    if (response.body.contains("syncRunId") && response.body["syncRunId"].is_string()) {
+      out << "Sync run: " << response.body["syncRunId"].get<std::string>() << "\n";
+    }
+
+    if (project_reported) {
+      out << format_project_report(response.body["project"]);
+    } else if (project_sent) {
+      out << "Project metadata: not synchronized (server too old)\n";
+    }
+
+    if (const auto section = format_diagnostics_section(diagnostics, remote.strict, remote.full_check); !section.empty()) {
+      out << "\n" << section;
+    }
+
+    if (diagnostics_failed && diagnostics) {
+      notices += "Strict checks failed: " + plural(diagnostics->errors, "error") + " and "
+        + plural(diagnostics->warnings, "warning") + "."
+        + (mode == "sync" ? "" : " A sync of these docs would be rejected.") + "\n";
+    }
+
+    return {
+      .exit_code = diagnostics_failed ? 1 : 0,
+      .stdout_text = out.str(),
+      .stderr_text = notices,
+    };
+  } catch (const std::exception& error) {
+    return {
+      .exit_code = 1,
+      .stderr_text = notices + std::string{error.what()} + "\n",
+    };
+  }
+}
+
+} // namespace
+
 CommandResult run_plan_command(const PlanCommandOptions& options) {
+  if (!options.endpoint.empty()) {
+    if (options.existing_path || options.existing_assets_path) {
+      return {
+        .exit_code = 1,
+        .stderr_text = "--existing and --existing-assets plan against local records; with --endpoint the server plans against its own.\n",
+      };
+    }
+
+    // A server dry run: the server's plan plus its renderer diagnostics and link checks.
+    return run_remote_sync(options, options, {
+      .command = "plan",
+      .delete_behavior = options.delete_behavior,
+      .dry_run = true,
+      .publish = options.publish,
+      .strict_routes = false,
+    });
+  }
+
+  if (options.strict || options.full_check) {
+    return {
+      .exit_code = 1,
+      .stderr_text = std::string{options.strict ? "--strict" : "--full-check"}
+        + " needs --endpoint: Markdown diagnostics and link checks come from the server's payload-markdown renderer.\n",
+    };
+  }
+
   try {
     if (options.delete_behavior && !is_valid_delete_behavior(*options.delete_behavior)) {
       return {
@@ -2948,265 +3446,13 @@ CommandResult run_plan_command(const PlanCommandOptions& options) {
 }
 
 CommandResult run_push_command(const PushCommandOptions& options) {
-  // Warnings for stderr; kept outside the try so late failures still show them.
-  std::string notices;
-
-  try {
-    if (options.endpoint.empty()) {
-      return {
-        .exit_code = 1,
-        .stderr_text = "Push requires --endpoint <url>.\n",
-      };
-    }
-
-    const auto endpoint = validate_endpoint_url(options.endpoint);
-
-    if (const auto error = insecure_endpoint_error(endpoint, options.allow_insecure_http)) {
-      return {
-        .exit_code = 1,
-        .stderr_text = *error,
-      };
-    }
-
-    if (options.delete_behavior && !is_valid_delete_behavior(*options.delete_behavior)) {
-      return {
-        .exit_code = 1,
-        .stderr_text = "--delete-behavior for push must be archive, delete, draft, or ignore.\n",
-      };
-    }
-
-    if (options.github_oidc) {
-      if (options.key_id) {
-        return {
-          .exit_code = 1,
-          .stderr_text = "Do not use --key-id with --github-oidc.\n",
-        };
-      }
-
-      if (options.private_key_file || options.private_key_env) {
-        return {
-          .exit_code = 1,
-          .stderr_text = "Do not use Ed25519 private key flags with --github-oidc.\n",
-        };
-      }
-    } else {
-      if (!options.key_id) {
-        return {
-          .exit_code = 1,
-          .stderr_text = "Push requires --key-id <id>.\n",
-        };
-      }
-
-      if (options.private_key_file && options.private_key_env) {
-        return {
-          .exit_code = 1,
-          .stderr_text = "Use either --private-key-file or --private-key-env, not both.\n",
-        };
-      }
-
-      if (!options.private_key_file && !options.private_key_env) {
-        return {
-          .exit_code = 1,
-          .stderr_text = "Push requires --private-key-file or --private-key-env.\n",
-        };
-      }
-    }
-
-    const auto source_id = source_id_for(options);
-    const auto package = collect_publish_package(options, source_id);
-    const auto mode = options.dry_run ? std::string{"dry-run"} : std::string{"sync"};
-    const auto delete_behavior = options.delete_behavior.value_or("archive");
-    const auto manifest = build_manifest(
-      package,
-      source_id,
-      options,
-      delete_behavior,
-      mode,
-      options.publish
-    );
-    auto validation = validate_manifest(manifest, options, source_id);
-    merge_package_findings(validation, package);
-    add_route_collision_findings(validation, true);
-    const auto body = manifest.dump();
-    check_body_size(validation, body.size(), options, true);
-
-    if (!validation.ok) {
-      return {
-        .exit_code = 1,
-        .stderr_text = "Manifest is invalid.\n\nErrors:\n" + format_issues(validation.issues) + "\n",
-      };
-    }
-
-    notices += format_warnings_block(validation.warnings);
-    if (!package.assets.empty() && !has_public_asset_routes()) {
-      if (options.strict_routes) {
-        return {
-          .exit_code = 1,
-          .stderr_text = std::string{kMissingAssetRoutesWarning},
-        };
-      }
-
-      notices += kMissingAssetRoutesWarning;
-    }
-
-    SignedDocsRequest request;
-
-    if (options.github_oidc) {
-      const auto token = read_github_oidc_token(options, source_id);
-      request = {
-        .body = body,
-        .headers = {
-          {"Authorization", "Bearer " + token},
-          {"Content-Type", "application/json"},
-          {"X-VL-MD-DOCS-Body-SHA256", sha256_hex(body)},
-        },
-      };
-    } else {
-      std::string private_key;
-      if (options.private_key_env) {
-        const auto* value = std::getenv(options.private_key_env->c_str());
-        if (value == nullptr || *value == '\0') {
-          return {
-            .exit_code = 1,
-            .stderr_text = "Environment variable \"" + *options.private_key_env + "\" is not set.\n",
-          };
-        }
-        private_key = value;
-      } else {
-        try {
-          notices += private_key_permission_warning(*options.private_key_file);
-          private_key = read_file(*options.private_key_file);
-        } catch (const std::exception& error) {
-          return {
-            .exit_code = 1,
-            .stderr_text = notices + "Could not read private key file: " + error.what() + "\n",
-          };
-        }
-      }
-
-      request = sign_docs_sync_request(
-        body,
-        endpoint,
-        *options.key_id,
-        private_key,
-        random_uuid_v4(),
-        current_iso_timestamp()
-      );
-    }
-
-    const auto response = curl_json_request("POST", endpoint, request.headers, request.body);
-    const auto response_ok = response.ok && response.has_json && response.body.is_object()
-      && response.body.contains("ok") && response.body["ok"].is_boolean() && response.body["ok"].get<bool>();
-    const auto project_sent = manifest.contains("project");
-    const auto project_reported = response_ok && response.body.contains("project") && response.body["project"].is_object();
-
-    // Older servers ignore `project` without saying so (they accept unknown manifest keys).
-    if (response_ok && project_sent && !project_reported) {
-      notices += kProjectNotAcknowledgedWarning;
-    }
-
-    if (options.print_json) {
-      json output = {
-        {"endpoint", endpoint},
-        {"mode", mode},
-        {"package", package_summary_to_json(package.summary)},
-        {"response", response.has_json ? response.body : json(nullptr)},
-        {"sourceId", source_id},
-        {"status", response.status},
-      };
-
-      if (project_sent) {
-        output["project"] = {
-          {"acknowledged", project_reported},
-          {"sent", true},
-        };
-
-        if (response_ok && !project_reported) {
-          output["warnings"] = json::array({issue_to_json(issue(
-            "project_not_acknowledged",
-            "The server ignored the project metadata from stack.toml (payload-markdown-docs < 1.3.0): docs were synced, the stack, title and description were not."
-          ))});
-        }
-      }
-
-      if (!response_ok) {
-        // Normalized failure details; arrays are empty when the server sent none.
-        output["failure"] = failure_details_to_json(response);
-      }
-
-      return {
-        .exit_code = response_ok ? 0 : 1,
-        .stdout_text = json_string(output, options.pretty),
-        .stderr_text = notices,
-      };
-    }
-
-    if (!response_ok) {
-      return {
-        .exit_code = 1,
-        .stderr_text = notices + format_server_failure(response),
-      };
-    }
-
-    const auto summary = response.body.contains("summary") && response.body["summary"].is_object()
-      ? response.body["summary"]
-      : json::object();
-    const auto response_delete_behavior = response.body.contains("deleteBehavior") && response.body["deleteBehavior"].is_string()
-      ? response.body["deleteBehavior"].get<std::string>()
-      : delete_behavior;
-    const auto response_publish_requested = response.body.contains("publishRequested") && response.body["publishRequested"].is_boolean()
-      ? response.body["publishRequested"].get<bool>()
-      : options.publish;
-
-    const auto summary_count = [&summary](std::string_view key) -> int {
-      const auto key_string = std::string{key};
-      return summary.contains(key_string) && summary[key_string].is_number_integer()
-        ? summary[key_string].get<int>()
-        : 0;
-    };
-
-    std::ostringstream out;
-    out << "pmdocs push\n\n";
-    out << "Endpoint: " << endpoint << "\n";
-    out << "Mode: " << mode << "\n";
-    out << "Source: " << source_id << "\n";
-    out << "Publish requested: " << (response_publish_requested ? "yes" : "no") << "\n";
-    out << "Delete behavior: " << response_delete_behavior << "\n\n";
-    out << "Create: " << summary_count("create") << "\n";
-    out << "Update: " << summary_count("update") << "\n";
-    out << "Unchanged: " << summary_count("unchanged") << "\n";
-    out << "Archive: " << summary_count("archive") << "\n";
-    out << "Delete: " << summary_count("delete") << "\n";
-    out << "Draft: " << summary_count("draft") << "\n";
-    out << "Asset create: " << summary_count("assetCreate") << "\n";
-    out << "Asset update: " << summary_count("assetUpdate") << "\n";
-    out << "Asset unchanged: " << summary_count("assetUnchanged") << "\n";
-    out << "Asset archive: " << summary_count("assetArchive") << "\n";
-    out << "Asset delete: " << summary_count("assetDelete") << "\n";
-    out << "Warnings: " << summary_count("warnings") << "\n\n";
-    out << "Status: " << (mode == "sync" ? "applied" : "accepted") << "\n";
-
-    if (response.body.contains("syncRunId") && response.body["syncRunId"].is_string()) {
-      out << "Sync run: " << response.body["syncRunId"].get<std::string>() << "\n";
-    }
-
-    if (project_reported) {
-      out << format_project_report(response.body["project"]);
-    } else if (project_sent) {
-      out << "Project metadata: not synchronized (server too old)\n";
-    }
-
-    return {
-      .exit_code = 0,
-      .stdout_text = out.str(),
-      .stderr_text = notices,
-    };
-  } catch (const std::exception& error) {
-    return {
-      .exit_code = 1,
-      .stderr_text = notices + std::string{error.what()} + "\n",
-    };
-  }
+  return run_remote_sync(options, options, {
+    .command = "push",
+    .delete_behavior = options.delete_behavior,
+    .dry_run = options.dry_run,
+    .publish = options.publish,
+    .strict_routes = options.strict_routes,
+  });
 }
 
 } // namespace pmdocs

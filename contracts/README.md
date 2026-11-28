@@ -36,11 +36,12 @@ Each file is a JSON object with `contractVersion` (currently `1`), a
 | `titles.json` | title inference from the first H1, filename fallback, frontmatter title precedence |
 | `frontmatter.json` | the supported YAML subset, issue/warning codes **and messages**, body content |
 | `asset-routes.json` | asset route derivation and confinement of client-supplied routes |
-| `manifests.json` | whole-manifest validation (issue/warning codes and paths, in order), derived routes/titles, in-manifest route collisions, the optional `project` object |
+| `manifests.json` | whole-manifest validation (issue/warning codes and paths, in order), derived routes/titles, in-manifest route collisions, the optional `project` and `checks` objects |
 | `signing.json` | SHA-256, canonical signing string, endpoint path extraction, deterministic Ed25519 request signatures (RFC 8032 test key in PEM, base64 DER and OpenSSH form) |
 | `limits.json` | compact JSON request-body serialization (byte length and SHA-256) and the body-size decision |
 | `content-types.json` | the asset content-type allowlist and extension mapping |
 | `utf8.json` | strict UTF-8 validity |
+| `diagnostics.json` | the sync response's `diagnostics` object: how the server builds it (sorting, counts, truncation, strict verdict), the one-line format both sides print, and how `pmdocs` reads responses from older and newer servers |
 | `project.json` | the manifest `project` object (title, description, categorized stack): codes, paths, limits and normalization; `docs/stack.toml` conversion (C++ only) |
 
 ## Contract rules (version 1)
@@ -192,3 +193,84 @@ both sides validate the normalized wire object with the same rules.
   warning: an existing file is authoritative and clears the synced stack.
 - Unknown top-level keys warn with the key as the path. Unknown `[project]` keys
   warn as `project.<key>`.
+
+### Sync checks
+
+`pmdocs push --strict` / `--full-check` (and `pmdocs plan --endpoint ... --strict`) send the
+optional manifest key `checks`. Without those flags the key is absent and the request body is
+byte-identical to older clients'. Older servers ignore it (they accept unknown manifest keys).
+
+```json
+{ "checks": { "strict": true, "full": true } }
+```
+
+- `checks` absent: both flags are false; the docs set's own setting (Strict Markdown checks)
+  still applies on the server.
+- `checks` present but not an object (including `null`): `invalid_checks` (path `checks`).
+- `strict`, `full`: optional booleans. Any other type is `invalid_checks` (path
+  `checks.strict` / `checks.full`).
+- Unknown keys are dropped with an `unknown_checks_field` warning (path `checks.<key>`), so newer
+  clients can add checks without breaking older servers.
+- In whole-manifest validation, `checks` is validated after `project`.
+- `version` is `1`, or `2` when the request requires strict checks: a version 2 manifest must
+  have `checks.strict: true` (otherwise `invalid_version`). Servers that predate sync diagnostics
+  accept only version 1 and answer version 2 with `invalid_manifest` / `invalid_version` before
+  any database access, so a strict request can never be applied unchecked, whatever the
+  credentials. `pmdocs` sends version 2 exactly when it sends `checks.strict: true`.
+
+### Sync diagnostics
+
+Every sync response from a server that checks (payload-markdown-docs 1.4 and later) carries a
+`diagnostics` object; its presence is how `pmdocs` tells such servers from older ones. A rejected
+strict sync (`diagnostics_failed`, HTTP 422) carries it next to `error`.
+
+```json
+{
+  "counts": { "error": 0, "info": 1, "warning": 2 },
+  "items": [
+    {
+      "code": "unknown-theme",
+      "column": 1,
+      "line": 7,
+      "message": "Unknown theme \"warning\" on \"callout\". Falling back to \"soft\".",
+      "path": "index.md",
+      "severity": "warning",
+      "source": "theme"
+    }
+  ],
+  "omitted": 0,
+  "pages": { "checked": 2, "total": 5, "unchecked": 0 },
+  "passed": true,
+  "scope": "changed",
+  "status": "checked",
+  "strict": false,
+  "version": 1
+}
+```
+
+- Items come from payload-markdown's renderer (its `source` and `code`, unchanged), from pmdocs
+  link checks (`source: "link"`, `broken_link`, `broken_anchor`) and from the check itself
+  (`source: "sync"`, codes below).
+  pmdocs never validates directives itself.
+- `line`/`column` are 1-based positions in the source file, frontmatter included. Optional keys
+  (`code`, `column`, `line`, `path`) are omitted when unknown; `path` is absent for findings about
+  the whole docs set.
+- Items are sorted by `path` (code-unit order; no path first), then `line`, `column` (missing
+  positions first) and report order, and capped at 1,000 (`omitted` counts the rest; `counts`
+  always cover everything).
+- `passed` is false exactly when `strict` is true and a warning or error exists. Info never fails.
+- Messages are capped at 300 code points (the last one an ellipsis).
+- `pages.unchecked`: pages in scope that the render budget left unchecked (with a
+  `check_budget_exhausted` item, an error under strict checks). `ignored` (optional): requested
+  checks the server did not honour, such as `checks.full` from a pull-request token.
+- Sync item codes: `page_not_rendered`, `link_check_failed`, `check_budget_exhausted`,
+  `full_check_ignored`, `diagnostics_unavailable`, `diagnostics_disabled`.
+- `status`: `checked`, `disabled` (`sync.diagnostics: false`) or `failed` (the check could not
+  run; see `items`). `scope`: `changed` or `full`.
+- One line per item: `path:line:col severity code message`, with `:col` only after a line,
+  `:line` only when known, `(docs set)` for a missing path and `source` for a missing code. Before
+  printing, C0 and C1 control characters (ESC included) become `?`, tab, CR and LF a space.
+- Readers ignore unknown keys, treat an unknown severity as `warning` and skip items without a
+  string `message`, so newer servers can add fields.
+- `pmdocs` fails a command (exit 1) when `passed` is false, or when `--strict` was given and the
+  response has no `diagnostics` object (the server could not check).

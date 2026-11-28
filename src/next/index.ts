@@ -27,6 +27,12 @@ export type {
   SkillCTAGroupProps,
   SkillTabsProps,
 } from '../marketing/types.js'
+export type {
+  DocsLinkDocsSet as PayloadMarkdownDocsLinkDocsSet,
+  DocsLinkSourceDoc as PayloadMarkdownDocsLinkSourceDoc,
+  RewritePayloadMarkdownDocsLinksOptions,
+} from '../routing/docsLinks.js'
+export type { PayloadMarkdownDocsRendererOptions } from '../types.js'
 export {
   normalizeSkillAssetItems,
   normalizeSkills,
@@ -61,7 +67,7 @@ export type {
   PayloadMarkdownDocsNavbarProps,
   PayloadMarkdownDocsNavbarRenderLinkOptions,
 } from './PayloadMarkdownDocsNavbar.js'
-export { PayloadMarkdownDocsPage } from './PayloadMarkdownDocsPage.js'
+export { PayloadMarkdownDocsPage, rewritePayloadMarkdownDocsLinks } from './PayloadMarkdownDocsPage.js'
 export type { PayloadMarkdownDocsPageProps } from './PayloadMarkdownDocsPage.js'
 export { getPayloadMarkdownDocsRoutePath, resolvePayloadMarkdownDocsRoute } from './route.js'
 export {

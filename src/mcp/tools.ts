@@ -519,7 +519,7 @@ export const payloadMarkdownDocsMcpTools = (
     {
       name: 'docsSyncRuns',
       description:
-        'The sync audit log, newest first: source, repository, branch, commit, actor, mode (dry-run/sync), status, file counts, warnings and errors. Pass id for one run with its full plan summary.',
+        'The sync audit log, newest first: source, repository, branch, commit, actor, mode (dry-run/sync), status, file counts, warnings, errors and Markdown diagnostics counts (payload-markdown renderer findings plus broken links/anchors). Pass id for one run with its full plan summary and every diagnostic (path, line, column, severity, code, message).',
       handler: safely(async (args, req) =>
         json(
           await findSyncRuns({

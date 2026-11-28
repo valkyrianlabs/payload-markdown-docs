@@ -15,7 +15,33 @@ export type DocsLinkDocsSet = {
   routeMode: 'docs-root' | 'product-nested'
 }
 
-const isExternalHref = (href: string): boolean =>
+/** Options of `rewritePayloadMarkdownDocsLinks`. */
+export type RewritePayloadMarkdownDocsLinksOptions = {
+  /** The page being rendered; relative links resolve from its source directory. */
+  doc?: DocsLinkSourceDoc
+  docsSet: DocsLinkDocsSet
+  markdown: string
+}
+
+/** One link destination the rewriter saw: as written, as rewritten, and its 0-based line. */
+export type DocsLinkRewrite = {
+  href: string
+  line: number
+  rewritten: string
+}
+
+type RecordRewrite = (href: string, rewritten: string) => void
+
+// Code spans are masked with same-length runs of private-use characters while links are matched,
+// so a link whose label contains a code span (``[`vh fs`](/cli/command-reference)``) is still seen
+// as one link, while a link written inside a code span stays displayed code.
+const MASK_OPEN = '\uE000'
+const MASK_FILL = '\uE002'
+const MASK_CLOSE = '\uE001'
+const MASK_PATTERN = /\uE000\uE002*\uE001/g
+const hasMask = (value: string): boolean => /[\uE000-\uE002]/.test(value)
+
+export const isExternalHref = (href: string): boolean =>
   /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')
 
 const splitHrefPath = (href: string): { path: string; suffix: string } => {
@@ -93,7 +119,7 @@ const getRouteSuffix = ({
   return route.slice(baseRoute.length + 1)
 }
 
-const rewriteDocsHref = ({
+export const rewriteDocsHref = ({
   doc,
   docsSet,
   href,
@@ -164,11 +190,18 @@ const rewriteMarkdownLinkDestination = ({
   destination,
   doc,
   docsSet,
+  record,
 }: {
   destination: string
   doc?: DocsLinkSourceDoc
   docsSet: DocsLinkDocsSet
+  record?: RecordRewrite
 }): string => {
+  // A destination that is (part of) a code span is not a link destination.
+  if (hasMask(destination)) {
+    return destination
+  }
+
   const isAngleWrapped = destination.startsWith('<') && destination.endsWith('>')
   const href = isAngleWrapped ? destination.slice(1, -1) : destination
   const rewrittenHref = rewriteDocsHref({
@@ -177,6 +210,8 @@ const rewriteMarkdownLinkDestination = ({
     href,
   })
 
+  record?.(href, rewrittenHref)
+
   return isAngleWrapped ? `<${rewrittenHref}>` : rewrittenHref
 }
 
@@ -184,10 +219,12 @@ const rewriteMarkdownTextLinks = ({
   doc,
   docsSet,
   line,
+  record,
 }: {
   doc?: DocsLinkSourceDoc
   docsSet: DocsLinkDocsSet
   line: string
+  record?: RecordRewrite
 }): string =>
   line
     .replace(
@@ -201,6 +238,7 @@ const rewriteMarkdownTextLinks = ({
           destination: href,
           doc,
           docsSet,
+          record,
         })}${rest ?? ''})`
       },
     )
@@ -215,38 +253,29 @@ const rewriteMarkdownTextLinks = ({
           destination: href,
           doc,
           docsSet,
+          record,
         })}${rest ?? ''}`
       },
     )
-    .replace(/\bhref=(["'])(.*?)\1/g, (_match, quote, href) => {
+    .replace(/\bhref=(["'])(.*?)\1/g, (match, quote, href) => {
+      if (hasMask(href)) {
+        return match
+      }
+
       const rewrittenHref = rewriteDocsHref({
         doc,
         docsSet,
         href,
       })
 
+      record?.(href, rewrittenHref)
+
       return `href=${quote}${rewrittenHref}${quote}`
     })
 
-/**
- * Rewrites links in one line of Markdown outside code spans: text inside backtick code spans
- * (a run of N backticks closed by the next run of exactly N) is displayed code and stays as is.
- */
-const rewriteMarkdownLineLinks = ({
-  doc,
-  docsSet,
-  line,
-}: {
-  doc?: DocsLinkSourceDoc
-  docsSet: DocsLinkDocsSet
-  line: string
-}): string => {
-  if (!line.includes('`')) {
-    return rewriteMarkdownTextLinks({ doc, docsSet, line })
-  }
-
-  let output = ''
-  let textStart = 0
+/** Code spans of one line: a run of N backticks closed by the next run of exactly N. */
+const findCodeSpans = (line: string): Array<{ end: number; start: number }> => {
+  const spans: Array<{ end: number; start: number }> = []
   let index = 0
 
   while (index < line.length) {
@@ -278,31 +307,80 @@ const rewriteMarkdownLineLinks = ({
       continue
     }
 
-    output += rewriteMarkdownTextLinks({ doc, docsSet, line: line.slice(textStart, index) })
-    output += line.slice(index, closeIndex + run.length)
+    spans.push({ end: closeIndex + run.length, start: index })
     index = closeIndex + run.length
-    textStart = index
   }
 
-  return output + rewriteMarkdownTextLinks({ doc, docsSet, line: line.slice(textStart) })
+  return spans
 }
 
-export const rewritePayloadMarkdownDocsLinks = ({
+/**
+ * Rewrites links in one line of Markdown. Text inside code spans is displayed code and stays as
+ * is, but a code span inside a link label does not hide the link.
+ */
+const rewriteMarkdownLineLinks = ({
   doc,
   docsSet,
-  markdown,
+  line,
+  record,
 }: {
   doc?: DocsLinkSourceDoc
   docsSet: DocsLinkDocsSet
-  markdown: string
+  line: string
+  record?: RecordRewrite
 }): string => {
+  const spans = line.includes('`') ? findCodeSpans(line) : []
+
+  if (spans.length === 0) {
+    return rewriteMarkdownTextLinks({ doc, docsSet, line, record })
+  }
+
+  if (hasMask(line)) {
+    // The line already holds the mask characters (private use, practically never in docs):
+    // rewrite only the text between code spans, as earlier versions did for every line.
+    let output = ''
+    let position = 0
+
+    for (const span of spans) {
+      output += rewriteMarkdownTextLinks({ doc, docsSet, line: line.slice(position, span.start), record })
+      output += line.slice(span.start, span.end)
+      position = span.end
+    }
+
+    return output + rewriteMarkdownTextLinks({ doc, docsSet, line: line.slice(position), record })
+  }
+
+  let masked = ''
+  let position = 0
+
+  for (const span of spans) {
+    masked += line.slice(position, span.start)
+    masked += MASK_OPEN + MASK_FILL.repeat(span.end - span.start - 2) + MASK_CLOSE
+    position = span.end
+  }
+
+  masked += line.slice(position)
+
+  let restored = 0
+
+  return rewriteMarkdownTextLinks({ doc, docsSet, line: masked, record }).replace(MASK_PATTERN, (mask) => {
+    const span = spans[restored++]
+
+    return span ? line.slice(span.start, span.end) : mask
+  })
+}
+
+const rewriteLinks = (
+  { doc, docsSet, markdown }: RewritePayloadMarkdownDocsLinksOptions,
+  onRewrite?: (rewrite: DocsLinkRewrite) => void,
+): string => {
   // CommonMark fences: an opening run of 3+ backticks or tildes; the block closes only on a run of
   // the same character that is at least as long, with nothing but whitespace after it.
   let fence: { char: string; length: number } | undefined
 
   return markdown
     .split('\n')
-    .map((line) => {
+    .map((line, lineIndex) => {
       const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line)
       const fenceInfo = fenceMatch ? line.slice(fenceMatch[0].length) : ''
 
@@ -329,8 +407,31 @@ export const rewritePayloadMarkdownDocsLinks = ({
         doc,
         docsSet,
         line,
+        record: onRewrite
+          ? (href, rewritten) => onRewrite({ href, line: lineIndex, rewritten })
+          : undefined,
       })
     })
     .join('\n')
 }
 
+/**
+ * Rewrites relative and docs-root Markdown links to their docs routes, the way docs pages render
+ * them: `./guide/install.md#step` from `index.md` becomes `<routeBase>/guide/install#step`.
+ * Fenced code and code spans are left alone; external URLs and images are never changed.
+ */
+export const rewritePayloadMarkdownDocsLinks = (options: RewritePayloadMarkdownDocsLinksOptions): string =>
+  rewriteLinks(options)
+
+/**
+ * Like `rewritePayloadMarkdownDocsLinks`, and also lists every destination it rewrote (sync link
+ * checks use it to name the link as written and its line).
+ */
+export const rewritePayloadMarkdownDocsLinksWithMap = (
+  options: RewritePayloadMarkdownDocsLinksOptions,
+): { markdown: string; rewrites: DocsLinkRewrite[] } => {
+  const rewrites: DocsLinkRewrite[] = []
+  const markdown = rewriteLinks(options, (rewrite) => rewrites.push(rewrite))
+
+  return { markdown, rewrites }
+}

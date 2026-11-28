@@ -1861,3 +1861,303 @@ TEST_CASE("push warns when an older server ignores stack.toml") {
     CHECK(request.find("\"project\"") == std::string::npos);
   }
 }
+
+namespace {
+
+// A sync response body from a server with diagnostics (payload-markdown-docs >= 1.4).
+std::string diagnostics_response(bool passed, bool strict, std::string_view extra = "") {
+  return std::string{R"({"ok":true,"dryRun":true,"summary":{"create":2,"warnings":0},"syncRunId":"sync_d",)"}
+    + std::string{extra}
+    + R"("diagnostics":{"counts":{"error":0,"info":1,"warning":2},"items":[)"
+      R"({"code":"unknown-theme","column":1,"line":7,"message":"Unknown theme \"warning\" on \"callout\".","path":"index.md","severity":"warning","source":"theme"},)"
+      R"({"code":"broken_link","column":11,"line":9,"message":"Link \"./gone.md\" goes to /docs/gone, which no page or file of this docs set serves after this sync.","path":"index.md","severity":"warning","source":"link"},)"
+      R"({"line":3,"message":"Unknown code language.","path":"z/last.md","severity":"info","source":"code"}],)"
+      R"("omitted":0,"pages":{"checked":2,"total":2},"passed":)" + std::string{passed ? "true" : "false"}
+    + R"(,"scope":"full","status":"checked","strict":)" + std::string{strict ? "true" : "false"} + R"(,"version":1}})";
+}
+
+void write_diagnostics_fixture(const std::filesystem::path& root) {
+  write_text(root / "index.md", "# Home\n");
+  write_text(root / "z" / "last.md", "# Last\n");
+}
+
+} // namespace
+
+TEST_CASE("push prints server diagnostics grouped by file and keeps exit 0 without --strict") {
+  TempDir temp{"pmdocs-test-push-diagnostics"};
+  const auto root = temp.path() / "docs";
+  write_diagnostics_fixture(root);
+  EnvGuard oidc{"PMDOCS_TEST_OIDC_TOKEN", "oidc-token"};
+  SingleRequestServer server{200, diagnostics_response(true, false)};
+  const auto endpoint = server.url();
+
+  const auto result = pmdocs::run(args({
+    "push", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+    "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN", "--dry-run",
+  }));
+
+  CHECK(result.exit_code == 0);
+  CHECK(result.stdout_text.find(
+    "Diagnostics: 2 warnings, 1 info (full check, 2 of 2 pages checked)\n"
+    "\n"
+    "index.md:7:1 warning unknown-theme Unknown theme \"warning\" on \"callout\".\n"
+    "index.md:9:11 warning broken_link Link \"./gone.md\" goes to /docs/gone, which no page or file of this docs set serves after this sync.\n"
+    "\n"
+    "z/last.md:3 info code Unknown code language.\n"
+  ) != std::string::npos);
+  CHECK(result.stdout_text.find("Strict checks") == std::string::npos);
+  // No --strict / --full-check: the request carries no checks key, exactly like older clients.
+  CHECK(server.captured_request().find("\"checks\"") == std::string::npos);
+}
+
+TEST_CASE("push --strict and --full-check send manifest checks; a failed strict verdict exits 1") {
+  TempDir temp{"pmdocs-test-push-strict"};
+  const auto root = temp.path() / "docs";
+  write_diagnostics_fixture(root);
+  EnvGuard oidc{"PMDOCS_TEST_OIDC_TOKEN", "oidc-token"};
+
+  {
+    SingleRequestServer server{200, diagnostics_response(false, true)};
+    const auto endpoint = server.url();
+    const auto result = pmdocs::run(args({
+      "push", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+      "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN", "--dry-run", "--strict",
+    }));
+
+    CHECK(result.exit_code == 1);
+    CHECK(result.stdout_text.find("Strict checks: failed\n") != std::string::npos);
+    CHECK(result.stderr_text.find("Strict checks failed: 0 errors and 2 warnings. A sync of these docs would be rejected.") != std::string::npos);
+    const auto request = server.captured_request();
+    CHECK(request.find("\"publish\":false,\"checks\":{\"strict\":true},\"assets\"") != std::string::npos);
+    CHECK(request.find("{\"version\":2,") != std::string::npos);
+  }
+
+  {
+    SingleRequestServer server{200, diagnostics_response(true, false)};
+    const auto endpoint = server.url();
+    const auto result = pmdocs::run(args({
+      "push", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+      "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN", "--dry-run", "--full-check",
+    }));
+
+    CHECK(result.exit_code == 0);
+    CHECK(server.captured_request().find("\"checks\":{\"full\":true}") != std::string::npos);
+  }
+}
+
+TEST_CASE("push shows a rejected strict sync with its diagnostics and exits 1") {
+  TempDir temp{"pmdocs-test-push-rejected"};
+  const auto root = temp.path() / "docs";
+  write_diagnostics_fixture(root);
+  EnvGuard oidc{"PMDOCS_TEST_OIDC_TOKEN", "oidc-token"};
+  const auto body = std::string{R"({"ok":false,"error":{"code":"diagnostics_failed","message":"Strict checks failed: 0 error(s) and 2 warning(s) in 1 file(s). No docs were written.","issues":[{"code":"unknown-theme","message":"line 7:1: x","path":"index.md","severity":"error"}]},)"}
+    + diagnostics_response(false, true).substr(1);
+  SingleRequestServer server{422, body};
+  const auto endpoint = server.url();
+
+  const auto result = pmdocs::run(args({
+    "push", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+    "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN", "--strict",
+  }));
+
+  CHECK(result.exit_code == 1);
+  CHECK(result.stderr_text.find("Strict checks failed: 0 error(s) and 2 warning(s) in 1 file(s). No docs were written.\n\nDiagnostics:") != std::string::npos);
+  CHECK(result.stderr_text.find("index.md:9:11 warning broken_link") != std::string::npos);
+  // The per-issue list for older clients is not repeated.
+  CHECK(result.stderr_text.find("Issues:") == std::string::npos);
+  CHECK(server.captured_request().find("\"mode\":\"sync\"") != std::string::npos);
+}
+
+TEST_CASE("push against a server without diagnostics: unchanged without --strict, refused before writing with it") {
+  TempDir temp{"pmdocs-test-push-old-server"};
+  const auto root = temp.path() / "docs";
+  write_diagnostics_fixture(root);
+  EnvGuard oidc{"PMDOCS_TEST_OIDC_TOKEN", "oidc-token"};
+  const auto old_body = R"({"ok":true,"summary":{"create":2},"syncRunId":"sync_old","deleteBehavior":"archive","publishRequested":false})";
+
+  {
+    SingleRequestServer server{200, old_body};
+    const auto endpoint = server.url();
+    const auto result = pmdocs::run(args({
+      "push", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+      "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN",
+    }));
+
+    CHECK(result.exit_code == 0);
+    CHECK(result.stdout_text.find("Diagnostics") == std::string::npos);
+    CHECK(result.stderr_text.empty());
+    const auto request = server.captured_request();
+    // Without --strict the manifest stays version 1, exactly what older servers accept.
+    CHECK(request.find("{\"version\":1,") != std::string::npos);
+  }
+
+  {
+    // What a server before 1.4 answers to a strict (version 2) request: nothing is written.
+    SingleRequestServer server{
+      400,
+      R"({"ok":false,"error":{"code":"invalid_manifest","message":"Sync manifest is invalid.","issues":[{"code":"invalid_version","message":"Manifest version must be 1.","severity":"error"}]}})",
+    };
+    const auto endpoint = server.url();
+    const auto result = pmdocs::run(args({
+      "push", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+      "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN", "--strict",
+    }));
+
+    CHECK(result.exit_code == 1);
+    CHECK(result.stderr_text.find("refused the strict request (manifest version 2) before doing anything: nothing was written.") != std::string::npos);
+    CHECK(result.stderr_text.find("Manifest version must be 1.") == std::string::npos);
+    const auto request = server.captured_request();
+    CHECK(request.find("{\"version\":2,") != std::string::npos);
+    CHECK(request.find("\"checks\":{\"strict\":true}") != std::string::npos);
+  }
+
+  {
+    SingleRequestServer server{
+      400,
+      R"({"ok":false,"error":{"code":"invalid_manifest","message":"Sync manifest is invalid.","issues":[{"code":"invalid_version","message":"Manifest version must be 1.","severity":"error"}]}})",
+    };
+    const auto endpoint = server.url();
+    const auto result = pmdocs::run(args({
+      "plan", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+      "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN", "--strict", "--json",
+    }));
+
+    CHECK(result.exit_code == 1);
+    const auto output = nlohmann::json::parse(result.stdout_text);
+    CHECK(output["diagnostics"].is_null());
+    CHECK(output["warnings"][0]["code"] == "diagnostics_unavailable");
+    CHECK(output["failure"]["code"] == "invalid_manifest");
+    (void)server.captured_request();
+  }
+}
+
+TEST_CASE("--full-check alone reports no strict verdict; budget and ignored checks are shown") {
+  TempDir temp{"pmdocs-test-full-check-output"};
+  const auto root = temp.path() / "docs";
+  write_diagnostics_fixture(root);
+  EnvGuard oidc{"PMDOCS_TEST_OIDC_TOKEN", "oidc-token"};
+  const auto body = std::string{R"({"ok":true,"summary":{"create":2},"diagnostics":{"counts":{"error":0,"info":1,"warning":0},"ignored":["checks.full"],)"}
+    + R"("items":[{"code":"full_check_ignored","message":"Ignored \u001b[2Jfull.","severity":"info","source":"sync"}],)"
+    + R"("omitted":0,"pages":{"checked":3,"total":9,"unchecked":2},"passed":true,"scope":"changed","status":"checked","strict":false,"version":1}})";
+  SingleRequestServer server{200, body};
+  const auto endpoint = server.url();
+
+  const auto result = pmdocs::run(args({
+    "plan", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+    "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN", "--full-check",
+  }));
+
+  CHECK(result.exit_code == 0);
+  CHECK(result.stdout_text.find("Strict checks") == std::string::npos);
+  CHECK(result.stdout_text.find("Diagnostics: 1 info (changed pages, 3 of 9 pages checked, 2 not checked (render budget))\n") != std::string::npos);
+  CHECK(result.stdout_text.find("Ignored by the server: checks.full\n") != std::string::npos);
+  // Control sequences from the server are never printed.
+  CHECK(result.stdout_text.find("\x1b") == std::string::npos);
+  CHECK(result.stdout_text.find("(docs set) info full_check_ignored Ignored ?[2Jfull.") != std::string::npos);
+  const auto request = server.captured_request();
+  CHECK(request.find("{\"version\":1,") != std::string::npos);
+  CHECK(request.find("\"checks\":{\"full\":true}") != std::string::npos);
+}
+
+TEST_CASE("server error text is printed without control sequences") {
+  TempDir temp{"pmdocs-test-safe-errors"};
+  const auto root = temp.path() / "docs";
+  write_diagnostics_fixture(root);
+  EnvGuard oidc{"PMDOCS_TEST_OIDC_TOKEN", "oidc-token"};
+  SingleRequestServer server{
+    409,
+    R"({"ok":false,"error":{"code":"manual_edit_conflict","message":"Bad \u001b]0;title\u0007 thing","issues":[{"code":"x","message":"m\u001b[31m","path":"index.md","severity":"error"}]}})",
+  };
+  const auto endpoint = server.url();
+  const auto result = pmdocs::run(args({
+    "push", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+    "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN",
+  }));
+
+  CHECK(result.exit_code == 1);
+  CHECK(result.stderr_text.find('\x1b') == std::string::npos);
+  CHECK(result.stderr_text.find('\x07') == std::string::npos);
+  CHECK(result.stderr_text.find("Bad ?]0;title? thing") != std::string::npos);
+  (void)server.captured_request();
+}
+
+TEST_CASE("plan --endpoint asks the server for a dry-run plan with diagnostics") {
+  TempDir temp{"pmdocs-test-plan-endpoint"};
+  const auto root = temp.path() / "docs";
+  write_diagnostics_fixture(root);
+  EnvGuard oidc{"PMDOCS_TEST_OIDC_TOKEN", "oidc-token"};
+
+  {
+    SingleRequestServer server{200, diagnostics_response(true, false)};
+    const auto endpoint = server.url();
+    const auto result = pmdocs::run(args({
+      "plan", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+      "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN", "--publish",
+    }));
+
+    CHECK(result.exit_code == 0);
+    CHECK(result.stdout_text.rfind("pmdocs plan\n", 0) == 0);
+    CHECK(result.stdout_text.find("Mode: dry-run\n") != std::string::npos);
+    CHECK(result.stdout_text.find("Status: accepted\n") != std::string::npos);
+    CHECK(result.stdout_text.find("z/last.md:3 info code Unknown code language.") != std::string::npos);
+    const auto request = server.captured_request();
+    CHECK(request.find("\"mode\":\"dry-run\"") != std::string::npos);
+    CHECK(request.find("\"publish\":true") != std::string::npos);
+  }
+
+  {
+    SingleRequestServer server{200, diagnostics_response(false, true)};
+    const auto endpoint = server.url();
+    const auto result = pmdocs::run(args({
+      "plan", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+      "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN", "--strict", "--json",
+    }));
+
+    CHECK(result.exit_code == 1);
+    const auto output = nlohmann::json::parse(result.stdout_text);
+    CHECK(output["mode"] == "dry-run");
+    CHECK(output["diagnosticsFailed"] == true);
+    CHECK(output["diagnostics"]["counts"]["warning"] == 2);
+    CHECK(output["diagnostics"]["items"][1]["code"] == "broken_link");
+    CHECK(server.captured_request().find("\"checks\":{\"strict\":true}") != std::string::npos);
+  }
+
+  {
+    // The docs set's own strict setting fails the plan even without --strict.
+    SingleRequestServer server{200, diagnostics_response(false, true)};
+    const auto endpoint = server.url();
+    const auto result = pmdocs::run(args({
+      "plan", root.string(), "--endpoint", endpoint, "--source", "payload-markdown-docs",
+      "--github-oidc", "--oidc-token-env", "PMDOCS_TEST_OIDC_TOKEN",
+    }));
+
+    CHECK(result.exit_code == 1);
+    CHECK(result.stdout_text.find("Strict checks: failed") != std::string::npos);
+    (void)server.captured_request();
+  }
+}
+
+TEST_CASE("plan without --endpoint keeps planning locally and refuses server-only checks") {
+  TempDir temp{"pmdocs-test-plan-local-strict"};
+  const auto root = temp.path() / "docs";
+  write_diagnostics_fixture(root);
+
+  const auto local = pmdocs::run(args({"plan", root.string(), "--source", "payload-markdown-docs", "--no-skills"}));
+  CHECK(local.exit_code == 0);
+  CHECK(local.stdout_text.find("Diagnostics") == std::string::npos);
+
+  const auto strict = pmdocs::run(args({"plan", root.string(), "--source", "payload-markdown-docs", "--strict"}));
+  CHECK(strict.exit_code == 1);
+  CHECK(strict.stderr_text.find("--strict needs --endpoint") != std::string::npos);
+
+  const auto full = pmdocs::run(args({"plan", root.string(), "--source", "payload-markdown-docs", "--full-check"}));
+  CHECK(full.exit_code == 1);
+  CHECK(full.stderr_text.find("--full-check needs --endpoint") != std::string::npos);
+
+  const auto mixed = pmdocs::run(args({
+    "plan", root.string(), "--source", "payload-markdown-docs", "--endpoint", "http://127.0.0.1:9/api/documentation/sync",
+    "--existing", (root / "existing.json").string(),
+  }));
+  CHECK(mixed.exit_code == 1);
+  CHECK(mixed.stderr_text.find("--existing and --existing-assets plan against local records") != std::string::npos);
+}

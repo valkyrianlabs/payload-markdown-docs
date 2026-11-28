@@ -3,8 +3,8 @@
   "name": "payload-markdown-docs",
   "package": "payload-markdown-docs",
   "packageManager": "npm",
-  "sha256": "a1f7e2af85337645f6f37dc71736e4e401c0594cb99fc9b6513060d6f0a930d2",
-  "source_sha256": "4397714ee0e32d989560a92ded562c8d166dd13e1e20434ffce9ded474d891df",
+  "sha256": "828649cd947254587d4d8ff4dafc45416f0dc4b1339843eaeb0022f470798eb4",
+  "source_sha256": "d9598d3645a8ddbf425ccfdab489f6a0c8654ac81b37afdbf444d8f1af7380bd",
   "variant": "claude",
   "version": "1.3.1"
 }

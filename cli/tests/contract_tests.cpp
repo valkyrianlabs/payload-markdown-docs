@@ -260,6 +260,11 @@ TEST_CASE("contract vectors: manifests") {
       actual["project"] = *result.project;
     }
 
+    // Normalized checks are compared only for cases that send them.
+    if (result.ok && manifest.contains("checks")) {
+      actual["checks"] = {{"full", result.checks_full}, {"strict", result.checks_strict}};
+    }
+
     CHECK(plain(actual) == plain(test_case["expect"]));
   }
 }
@@ -441,6 +446,52 @@ TEST_CASE("contract vectors: utf-8") {
 
 // Frontmatter `order` follows ECMAScript Number(value), finite results only. Native-only cases:
 // exact doubles, the overflow and underflow edges, and independence from the process locale.
+TEST_CASE("contract vectors: diagnostics") {
+  const auto vectors = load("diagnostics.json");
+
+  // The server builds the report; pmdocs reads it, formats each item and decides failure.
+  for (const auto& test_case : vectors["reports"]) {
+    INFO(test_case["name"].get<std::string>());
+    const auto report = contract::parse_diagnostics_report(ordered_json{{"diagnostics", test_case["report"]}});
+    REQUIRE(report.has_value());
+
+    std::vector<std::string> lines;
+    for (const auto& item : report->items) {
+      lines.push_back(contract::format_diagnostic(item));
+    }
+
+    CHECK(lines == test_case["lines"].get<std::vector<std::string>>());
+    CHECK(contract::diagnostics_failed(report, false) == test_case["failed"].get<bool>());
+    CHECK(report->errors == test_case["report"]["counts"]["error"].get<long long>());
+    CHECK(report->warnings == test_case["report"]["counts"]["warning"].get<long long>());
+    CHECK(report->infos == test_case["report"]["counts"]["info"].get<long long>());
+    CHECK(report->omitted == test_case["report"]["omitted"].get<long long>());
+    CHECK(report->pages_checked == test_case["report"]["pages"]["checked"].get<long long>());
+    CHECK(report->pages_total == test_case["report"]["pages"]["total"].get<long long>());
+    CHECK(report->pages_unchecked == test_case["report"]["pages"]["unchecked"].get<long long>());
+    CHECK(report->ignored == test_case["report"].value("ignored", std::vector<std::string>{}));
+    CHECK(report->scope == test_case["report"]["scope"].get<std::string>());
+    CHECK(report->status == test_case["report"]["status"].get<std::string>());
+    CHECK(report->strict == test_case["report"]["strict"].get<bool>());
+  }
+
+  for (const auto& test_case : vectors["responses"]) {
+    INFO(test_case["name"].get<std::string>());
+    const auto report = contract::parse_diagnostics_report(test_case["response"]);
+    std::vector<std::string> lines;
+
+    if (report) {
+      for (const auto& item : report->items) {
+        lines.push_back(contract::format_diagnostic(item));
+      }
+    }
+
+    CHECK(report.has_value() == test_case["expect"]["supported"].get<bool>());
+    CHECK(contract::diagnostics_failed(report, test_case["strict"].get<bool>()) == test_case["expect"]["failed"].get<bool>());
+    CHECK(lines == test_case["expect"]["lines"].get<std::vector<std::string>>());
+  }
+}
+
 TEST_CASE("parse_js_number matches Number() for finite values") {
   const auto parsed = [](const char* text) { return contract::parse_js_number(text); };
   const auto accepts = [&](const char* text, double expected) {

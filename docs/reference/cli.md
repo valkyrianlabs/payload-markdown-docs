@@ -184,9 +184,36 @@ The plan is a local approximation of the server's dry-run. To match it:
 
 The text and `--json` output also show the `stack.toml` summary.
 
-`pmdocs push --dry-run` asks the server for the authoritative plan.
 `validate` accepts `--route-base` and `--asset-route-base` too, so route
 collision checks use the same routes.
+
+### Server plan (`--endpoint`)
+
+```bash
+pmdocs plan ./docs --source main-docs \
+  --endpoint "$DOCS_SYNC_ENDPOINT" \
+  --key-id local-docs \
+  --private-key-env DOCS_SYNC_PRIVATE_KEY
+```
+
+With `--endpoint` (and the same credential flags as `push`: `--key-id` with
+`--private-key-file` or `--private-key-env`, or `--github-oidc`), `plan` sends a
+signed dry run and prints the server's plan against its current records, then
+its Markdown diagnostics: what payload-markdown reports for each checked page,
+and broken links and anchors, one line each as
+`path:line:col severity code message`
+([Markdown diagnostics](/workflow/diagnostics)). Nothing is written. `--existing`
+and `--existing-assets` cannot be combined with `--endpoint`.
+
+- `--strict`: exit 1 when any page has a warning or error (the server checks
+  every page). Without it, `plan` still exits 1 when the docs set has **Strict
+  Markdown checks** on and the checks fail, because the sync would be rejected.
+- `--full-check`: check every page, not only the pages this sync creates or
+  changes. Servers ignore it for GitHub OIDC pull-request tokens unless they
+  allow it, and the output then says `Ignored by the server: checks.full`.
+
+Both need `--endpoint`; without it `plan` stays local and says so.
+`pmdocs push --dry-run` sends the same request.
 
 ## keygen
 
@@ -273,6 +300,24 @@ warning that the stack, title and description were not synchronized. With
 `--json` the output carries `project: { "sent": true, "acknowledged": false }`
 and a `project_not_acknowledged` warning.
 
+After the summary, `push` prints the server's Markdown diagnostics, one line per
+finding (`path:line:col severity code message`, grouped by file), and `--json`
+adds the server's report as `diagnostics` and the verdict as
+`diagnosticsFailed`. Findings do not fail a push unless strict checks apply:
+
+- `--strict` asks for strict checks: the server checks every page and rejects
+  the sync (`diagnostics_failed`, nothing is written) when any page has a
+  warning or error; with `--dry-run` the plan is shown and `push` exits 1.
+  The docs set setting **Strict Markdown checks** has the same effect for every
+  client.
+- `--full-check` checks every page, not only the pages this sync creates or
+  changes.
+- Servers older than payload-markdown-docs 1.4 do not check. Without
+  `--strict`, nothing changes. A `--strict` request is sent as manifest
+  version 2, which such servers refuse before doing anything: `push` reports
+  `diagnostics_unavailable`, exits 1, and nothing was written. This works with
+  every kind of credential, including single-use OIDC tokens.
+
 If assets are included and public Next asset route files are missing from the
 current working tree, `push` prints a warning. Add `--strict-routes` in CI to
 turn that warning into a failure.
@@ -292,6 +337,8 @@ Common push flags:
 - `--no-llms-full`
 - `--skip-hidden`
 - `--dry-run`
+- `--strict`
+- `--full-check`
 - `--strict-routes`
 - `--publish`
 - `--delete-behavior <archive|delete|draft|ignore>`

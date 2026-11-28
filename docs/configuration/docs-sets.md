@@ -29,6 +29,9 @@ For a typical docs set, configure:
 - `Manually manage title/desc` (`manualTitleDescription`): who owns the title
   and description, the admin or `docs/stack.toml`
 - `stack`, read-only: the technology stack synced from `docs/stack.toml`
+- `Strict Markdown checks` (`strictChecks`, **Sync** tab), default off: reject
+  syncs whose pages have payload-markdown warnings or errors, or broken links or
+  anchors ([Markdown diagnostics](/workflow/diagnostics))
 
 The `slug` is also the manifest source and the GitHub OIDC audience. The
 route base is derived from the optional group route plus the set slug.
@@ -102,7 +105,10 @@ fields are never written by sync.
 
 The `sync` group stores `lastSyncedAt` and `lastStatus`, plus the title and
 description from `stack.toml` at the last sync (`projectTitle`,
-`projectDescription`). The Docs Set Admin
+`projectDescription`), and `diagnostics`, read-only: the Markdown diagnostics of
+the last applied sync (error, warning and info counts, the scope, how many pages
+it checked, the sync run id and the first 20 findings; the sync run has them
+all). A sync that checked only its changed pages counts only those. The Docs Set Admin
 Manager computes generated docs counts directly from linked generated records.
 
 See [Docs Set Admin Manager](/admin/docs-set-manager).

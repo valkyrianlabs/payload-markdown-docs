@@ -61,17 +61,25 @@ Do not hardcode production docs domains for internal navigation.
 
 ## Directives
 
-Supported directives are:
+Directives (`:::callout`, `:::steps`, `:::cards`, `::button`, tabs, columns, badges and the
+rest), their attributes and theme names are defined by `payload-markdown`, not by this plugin,
+and the list grows with each payload-markdown release. Use the payload-markdown agent skill
+(`pmdocs install skill` installs it next to this plugin's skill) and its
+`reference/directive-spec.json`, or `getDirectiveSpec()` from `payload-markdown/render`, as the
+reference for what is supported. Do not invent directive names, attributes, themes or MDX
+components.
 
-- `:::toc`
-- `:::callout`
-- `:::details`
-- `:::steps`
-- `:::cards`
-- `:::card`
+Keep blank lines around nested directive content, and start directives at the beginning of a
+top-level line (not inside list items).
 
-Keep blank lines around nested directive content. Do not invent directive names,
-props, layout modes, or MDX components.
+## Checks At Sync
+
+Every sync renders the pages it creates or changes with payload-markdown and reports what the
+renderer finds (unknown themes, unclosed or malformed directives, code languages that are not
+loaded), plus links that go nowhere (`broken_link`) and `#fragments` that match no heading on the
+target page (`broken_anchor`). `pmdocs plan --endpoint ...` and `pmdocs push` print them as
+`path:line:col severity code message`. They do not block a sync unless strict checks apply. See
+[Markdown diagnostics](/workflow/diagnostics).
 
 ## What Not To Add
 

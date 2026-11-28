@@ -51,7 +51,10 @@ The sync protocol uses JSON manifest uploads, not ZIP files.
 
 ## Validation Rules
 
-- `version` must be `1`
+- `version` must be `1`, or `2` for requests that require strict checks (`checks.strict: true`;
+  servers before 1.4 refuse version 2, so such a request can never be applied unchecked)
+- `checks`, optional: `{ "strict": boolean, "full": boolean }`; `pmdocs` sends it only for
+  `--strict` and `--full-check` ([Markdown diagnostics](/workflow/diagnostics))
 - `source.id` is required
 - only `.md` files are accepted
 - paths must be relative and cannot contain traversal

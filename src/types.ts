@@ -163,10 +163,69 @@ export type PayloadMarkdownDocsSyncConfig = {
    */
   auditDryRuns?: boolean
   deleteBehavior?: 'archive' | 'delete' | 'draft' | 'ignore'
+  /**
+   * Renderer diagnostics and link/anchor checks at sync (on by default). The sync endpoint
+   * renders the pages a sync creates or changes with payload-markdown's headless renderer,
+   * returns what it reports, and stores it on the sync run. They never block a sync unless strict
+   * checks apply (`pmdocs --strict`, or the docs set's "Strict Markdown checks"). `false` turns
+   * them off; strict syncs are then rejected.
+   */
+  diagnostics?: false | PayloadMarkdownDocsSyncDiagnosticsConfig
   revalidate?: false | PayloadMarkdownDocsSyncRevalidateConfig
+}
+
+export type PayloadMarkdownDocsSyncDiagnosticsConfig = {
+  /**
+   * Accept `pmdocs --full-check` (`checks.full`) from GitHub OIDC pull-request tokens. Off by
+   * default: a pull request could otherwise make every request render the whole docs set. The
+   * request is answered as usual and the response lists `checks.full` under `ignored`.
+   */
+  allowFullCheckFromPullRequests?: boolean
+  /**
+   * Limits per sync request. Changed pages are rendered first; pages left when the budget runs
+   * out are reported as unchecked (`pages.unchecked`), and under strict checks that fails the
+   * sync. Diagnostics runs of one server process execute one at a time.
+   */
+  budget?: PayloadMarkdownDocsSyncDiagnosticsBudget
+  /**
+   * Renderer options your docs pages pass to `PayloadMarkdownDocsPage`, so sync checks see what
+   * readers see. Plugin and collection defaults from `payloadMarkdown()` apply without this.
+   */
+  renderer?: PayloadMarkdownDocsRendererOptions
 }
 
 export type PayloadMarkdownDocsSyncRevalidateConfig = {
   paths?: boolean
   tags?: string[]
+}
+
+/**
+ * payload-markdown renderer options forwarded to its `MarkdownRenderer` (docs pages) and to the
+ * headless `renderMarkdown` (sync diagnostics). They are the same options payload-markdown
+ * documents for `MarkdownRendererProps`; they are typed loosely here because the app may install
+ * payload-markdown under either package name. Pass the same object to `PayloadMarkdownDocsPage`
+ * and to `sync.diagnostics.renderer` so sync checks see what readers see.
+ */
+export type PayloadMarkdownDocsRendererOptions = {
+  /** Code block options (`MarkdownRendererProps['code']`). */
+  code?: Record<string, unknown>
+  /** Highest-precedence render config layer (`MarkdownRendererProps['overrides']`). */
+  overrides?: Record<string, unknown>
+  /** Named colour palettes (`MarkdownRendererProps['palettes']`). */
+  palettes?: unknown
+  /**
+   * Any other `MarkdownRendererProps` (for example `icons`, `colorScheme`, `className` or a
+   * prop a later payload-markdown adds), forwarded as is. `markdown` is always the page's.
+   * The named options above win over the same keys here.
+   */
+  rendererProps?: Record<string, unknown>
+  /** Directive themes (`MarkdownRendererProps['themes']`). */
+  themes?: Record<string, unknown>
+}
+
+export type PayloadMarkdownDocsSyncDiagnosticsBudget = {
+  /** Most pages rendered per request (anchor lookups included). Default 500. */
+  maxPages?: number
+  /** Most time spent rendering per request, in milliseconds. Default 15000. */
+  maxRenderMs?: number
 }

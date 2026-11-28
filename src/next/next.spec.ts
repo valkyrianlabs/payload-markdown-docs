@@ -46,8 +46,14 @@ vi.mock('next/cache', () => ({
   unstable_cache: cacheMocks.unstableCache,
 }))
 
+const rendererMocks = vi.hoisted(() => ({ calls: [] as Record<string, unknown>[] }))
+
 vi.mock('payload-markdown/server', () => ({
-  MarkdownRenderer: ({ markdown }: { markdown?: string }) => markdown ?? null,
+  MarkdownRenderer: (props: { markdown?: string } & Record<string, unknown>) => {
+    rendererMocks.calls.push(props)
+
+    return props.markdown ?? null
+  },
 }))
 
 const renderServerMarkup = async (node: ReactNode): Promise<string> => {
@@ -2020,6 +2026,17 @@ describe('Payload Markdown Docs page component', () => {
       'Write `[Install](./install.md)` and ``a `[x](./x.md)` b``',
     )
     expect(rewrite('`[a](./a.md)` then [t](./target.md)')).toBe(`\`[a](./a.md)\` then [t](${target})`)
+    // a code span inside a link label does not hide the link
+    expect(rewrite('Run [`vh setup caddy`](/https/caddy#internal) or [`a` and `b`](./target.md).')).toBe(
+      `Run [\`vh setup caddy\`](/plugins/payload-markdown/https/caddy#internal) or [\`a\` and \`b\`](${target}).`,
+    )
+    expect(rewrite('[`x`](./target.md) `[y](./y.md)` [`z`](./target.md)')).toBe(
+      `[\`x\`](${target}) \`[y](./y.md)\` [\`z\`](${target})`,
+    )
+    // a code span that is itself the destination is not a destination
+    expect(rewrite('[x](`./a.md`)')).toBe('[x](`./a.md`)')
+    // lines that already contain the private-use mask characters keep the earlier behaviour
+    expect(rewrite('\uE000 [a](./target.md) `[b](./b.md)`')).toBe(`\uE000 [a](${target}) \`[b](./b.md)\``)
     // a shorter inner fence does not close a longer outer fence
     const nested = ['````md', '```md', '[a](./a.md)', '```', '[b](./b.md)', '````', '[t](./target.md)'].join('\n')
     expect(rewrite(nested)).toBe(nested.replace('[t](./target.md)', `[t](${target})`))
@@ -2097,6 +2114,95 @@ describe('Payload Markdown Docs page component', () => {
 
     expect(markup).toContain('[Getting started](/plugins/payload-markdown/getting-started)')
     expect(markup).not.toContain('[Getting started](/getting-started)')
+  })
+
+  it('renders links whose label is a code span with their docs route', async () => {
+    rendererMocks.calls.length = 0
+    const markup = renderToStaticMarkup(
+      await PayloadMarkdownDocsPage({
+        resolved: {
+          type: 'doc',
+          doc: resolvedRecord({
+            content: 'See [`docs/stack.toml`](/reference/stack-toml) and `[raw](/raw)`.\n',
+            route: '/payload-markdown/reference/manifest',
+            sourcePath: 'reference/manifest.md',
+          }),
+          docsSet: resolvedDocsSet,
+          route: '/payload-markdown/reference/manifest',
+          sidebar: [],
+        },
+      }),
+    )
+
+    expect(markup).toContain('[`docs/stack.toml`](/payload-markdown/reference/stack-toml)')
+    expect(markup).toContain('`[raw](/raw)`')
+  })
+
+  it('exports the link rewriter from the /next entry point', async () => {
+    const entry = await import('./index.js')
+
+    expect(entry.rewritePayloadMarkdownDocsLinks).toBe(rewritePayloadMarkdownDocsLinks)
+    expect(
+      entry.rewritePayloadMarkdownDocsLinks({
+        doc: { sourcePath: 'guide/intro.md' },
+        docsSet: resolvedDocsSet,
+        markdown: '[Next](./install.md#step-1)',
+      }),
+    ).toBe('[Next](/payload-markdown/guide/install#step-1)')
+  })
+
+  it('forwards renderer options to MarkdownRenderer without changing the defaults', async () => {
+    const resolved = {
+      type: 'doc' as const,
+      doc: resolvedRecord({
+        content: '[Home](./index.md)\n',
+        route: '/payload-markdown/guide',
+        sourcePath: 'guide.md',
+      }),
+      docsSet: resolvedDocsSet,
+      route: '/payload-markdown/guide',
+      sidebar: [],
+    }
+
+    rendererMocks.calls.length = 0
+    await PayloadMarkdownDocsPage({ resolved })
+    expect(rendererMocks.calls.at(-1)).toEqual({
+      className: 'min-w-0',
+      collectionSlug: 'docs',
+      markdown: '[Home](/payload-markdown)\n',
+      scope: 'field',
+      size: 'md',
+      variant: 'docs',
+      wrapperClassName: 'min-w-0',
+    })
+
+    const themes = { callout: { custom: { className: 'my-callout' } } }
+    const palettes = { brand: { accent: '#123456' } }
+    const code = { theme: 'github-light' }
+    const overrides = { size: 'lg' }
+
+    await PayloadMarkdownDocsPage({
+      code,
+      overrides,
+      palettes,
+      rendererProps: { colorScheme: 'dark', markdown: 'ignored', themes: { lost: {} }, variant: 'blog' },
+      resolved,
+      themes,
+    })
+    expect(rendererMocks.calls.at(-1)).toEqual({
+      className: 'min-w-0',
+      code,
+      collectionSlug: 'docs',
+      colorScheme: 'dark',
+      markdown: '[Home](/payload-markdown)\n',
+      overrides,
+      palettes,
+      scope: 'field',
+      size: 'md',
+      themes,
+      variant: 'blog',
+      wrapperClassName: 'min-w-0',
+    })
   })
 
   it('renders styled shell defaults for docs routes', async () => {

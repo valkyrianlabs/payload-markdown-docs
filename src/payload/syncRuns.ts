@@ -48,6 +48,8 @@ export type CreateSyncRunAuditInput = {
   commit?: string
   completedAt: Date
   deleteBehavior: DocsDeleteBehavior
+  /** Renderer diagnostics and link checks of this run (the sync response's `diagnostics`). */
+  diagnostics?: unknown
   errors: SyncRunIssue[]
   fileCount: number
   keyId: string
@@ -75,6 +77,7 @@ export const createSyncRunAudit = async ({
   commit,
   completedAt,
   deleteBehavior,
+  diagnostics,
   errors,
   fileCount,
   keyId,
@@ -98,6 +101,7 @@ export const createSyncRunAudit = async ({
       commit,
       completedAt: completedAt.toISOString(),
       deleteBehavior,
+      ...(diagnostics !== undefined ? { diagnostics } : {}),
       errors: errors.map(issueToArrayRow),
       fileCount,
       keyId,

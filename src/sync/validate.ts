@@ -2,6 +2,7 @@ import type {
   DocsDeleteBehavior,
   DocsManifest,
   DocsManifestAssetKind,
+  DocsManifestChecks,
   DocsManifestFile,
   DocsManifestSource,
   DocsSyncMode,
@@ -17,6 +18,7 @@ import {
   DEFAULT_MAX_DOCS_FILES,
   DEFAULT_MAX_DOCS_TOTAL_BYTES,
 } from '../constants.js'
+import { countFrontmatterLines } from './diagnostics.js'
 import {
   parseDocsFrontmatter,
   resolveDocsTitle,
@@ -41,6 +43,7 @@ export type DocsValidationErrorCode =
   | 'file_too_large'
   | 'invalid_asset'
   | 'invalid_asset_route'
+  | 'invalid_checks'
   | 'invalid_delete_behavior'
   | 'invalid_frontmatter'
   | 'invalid_hash'
@@ -56,6 +59,7 @@ export type DocsValidationErrorCode =
   | 'route_whitespace'
   | 'too_many_assets'
   | 'too_many_files'
+  | 'unknown_checks_field'
   | DocsProjectIssueCode
 
 export type DocsValidationIssue = {
@@ -212,6 +216,71 @@ const validateDeleteBehavior = (deleteBehavior: unknown): {
   }
 }
 
+const CHECK_FLAGS = ['strict', 'full'] as const
+
+/**
+ * The optional manifest `checks` object (contracts/README.md, "Sync checks"): boolean `strict`
+ * and `full`. Unknown keys are ignored with a warning so newer clients can add checks.
+ */
+const validateChecks = (
+  checks: unknown,
+): { checks: Required<DocsManifestChecks>; issues: DocsValidationIssue[]; warnings: DocsValidationIssue[] } => {
+  const normalized = { full: false, strict: false }
+  const issues: DocsValidationIssue[] = []
+  const warnings: DocsValidationIssue[] = []
+
+  if (checks === undefined) {
+    return { checks: normalized, issues, warnings }
+  }
+
+  if (!isRecord(checks)) {
+    issues.push(
+      createIssue({
+        code: 'invalid_checks',
+        message: 'Manifest checks must be an object with optional boolean strict and full.',
+        path: 'checks',
+      }),
+    )
+
+    return { checks: normalized, issues, warnings }
+  }
+
+  for (const key of Object.keys(checks)) {
+    if (!(CHECK_FLAGS as readonly string[]).includes(key)) {
+      warnings.push(
+        createIssue({
+          code: 'unknown_checks_field',
+          message: `Unknown manifest checks field "checks.${key}" is ignored.`,
+          path: `checks.${key}`,
+        }),
+      )
+    }
+  }
+
+  for (const flag of CHECK_FLAGS) {
+    const value = checks[flag]
+
+    if (value === undefined) {
+      continue
+    }
+
+    if (typeof value !== 'boolean') {
+      issues.push(
+        createIssue({
+          code: 'invalid_checks',
+          message: `Manifest checks.${flag} must be a boolean.`,
+          path: `checks.${flag}`,
+        }),
+      )
+      continue
+    }
+
+    normalized[flag] = value
+  }
+
+  return { checks: normalized, issues, warnings }
+}
+
 const validateManifestFile = ({
   file,
   maxFileBytes,
@@ -348,6 +417,7 @@ const validateManifestFile = ({
     issues,
     normalizedPath: normalizedPath.path,
     validatedFile: {
+      bodyLineOffset: countFrontmatterLines(content, parsedFrontmatter.content),
       content: parsedFrontmatter.content,
       frontmatter: parsedFrontmatter.frontmatter,
       path: normalizedPath.path,
@@ -546,11 +616,22 @@ export const validateDocsManifest = (
     }
   }
 
-  if (manifest.version !== 1) {
+  // Version 2 marks a request that requires strict checks: older servers reject it as an
+  // invalid version before any database access (contracts/README.md, "Sync checks").
+  const requiresStrict = manifest.version === 2
+
+  if (manifest.version !== 1 && !requiresStrict) {
     issues.push(
       createIssue({
         code: 'invalid_version',
-        message: 'Manifest version must be 1.',
+        message: 'Manifest version must be 1 (or 2 with checks.strict: true).',
+      }),
+    )
+  } else if (requiresStrict && !(isRecord(manifest.checks) && manifest.checks.strict === true)) {
+    issues.push(
+      createIssue({
+        code: 'invalid_version',
+        message: 'Manifest version 2 requires checks.strict: true.',
       }),
     )
   }
@@ -713,6 +794,12 @@ export const validateDocsManifest = (
     }
   }
 
+  // After project (contracts/README.md, "Sync checks").
+  const checksValidation = validateChecks(manifest.checks)
+
+  issues.push(...checksValidation.issues)
+  warnings.push(...checksValidation.warnings)
+
   if (totalBytes > maxTotalBytes) {
     issues.push(
       createIssue({
@@ -733,13 +820,14 @@ export const validateDocsManifest = (
   return {
     data: {
       assets: validatedAssets,
+      checks: checksValidation.checks,
       deleteBehavior: deleteBehaviorValidation.deleteBehavior,
       files: validatedFiles,
       mode: modeValidation.mode,
       ...(project ? { project } : {}),
       publish,
       source: sourceValidation.source,
-      version: 1,
+      version: requiresStrict ? 2 : 1,
     },
     issues,
     ok: true,

@@ -516,6 +516,7 @@ export const payloadMarkdownDocs =
           auditDryRuns: pluginOptions.sync?.auditDryRuns,
           auth: pluginOptions.auth,
           deleteBehavior: pluginOptions.sync?.deleteBehavior,
+          diagnostics: pluginOptions.sync?.diagnostics,
           docsAccessCollectionSlug,
           docsAccessEnabled,
           docsAssetsCollectionSlug,

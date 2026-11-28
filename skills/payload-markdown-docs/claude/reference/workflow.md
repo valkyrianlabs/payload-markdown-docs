@@ -8,7 +8,8 @@ Use this workflow when editing docs source files.
 4. Keep internal docs links root-relative.
 5. Use the sibling `payload-markdown` skill for directive syntax and formatting.
 6. Run validation.
-7. Run plan when sync impact matters.
+7. Run plan when sync impact matters. With endpoint context, `plan --endpoint`
+   also reports Markdown diagnostics; add `--strict` to fail on them.
 8. Only push when the user asks for upload/sync and provides endpoint/auth context.
 
 Source id safety:
@@ -35,6 +36,25 @@ pmdocs plan --source <users-upstream-docs-id>
 
 Use `--docs {{docsRoot}}` only when the docs source is not the conventional
 `./docs` directory.
+
+Server plan with Markdown diagnostics (needs endpoint/auth context, writes nothing):
+
+```bash
+pmdocs plan \
+  --endpoint "$DOCS_SYNC_ENDPOINT" \
+  --source <users-upstream-docs-id> \
+  --github-oidc \
+  --strict
+```
+
+Each finding is one line, `path:line:col severity code message`, from the
+payload-markdown renderer (for example `unknown-theme`, `unclosed-directive`,
+`nested-directive-marker`) or from link checks (`broken_link`, `broken_anchor`).
+Fix the Markdown at that line: use a theme or variant the payload-markdown skill
+lists, close the directive, start directives on a top-level line, point the link
+at the page's route (a `slug` changes it) or at a heading id that exists.
+`--strict` exits 1 on any warning or error; `--full-check` checks every page,
+not only changed ones.
 
 Sync with GitHub OIDC:
 

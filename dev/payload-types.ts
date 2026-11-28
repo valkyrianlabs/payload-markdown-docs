@@ -553,11 +553,27 @@ export interface DocsSet {
       | null;
   };
   /**
+   * Reject syncs whose pages have payload-markdown warnings or errors, or broken links or anchors. Every page is checked on each sync. Dry runs (pmdocs plan) report the failure. pmdocs --strict asks for the same on a single sync.
+   */
+  strictChecks?: boolean | null;
+  /**
    * Latest successful docs set sync status.
    */
   sync?: {
     lastSyncedAt?: string | null;
     lastStatus?: ('failed' | 'pending' | 'success') | null;
+    /**
+     * Diagnostics of the last applied sync: counts, how many pages it checked, and the first items. The sync run has every item.
+     */
+    diagnostics?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
     /**
      * Title from docs/stack.toml at the last sync.
      */
@@ -668,6 +684,18 @@ export interface DocsSyncRun {
   fileCount?: number | null;
   totalBytes?: number | null;
   summary?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Renderer diagnostics and link/anchor checks of this run: counts, scope, strict verdict and items (path, line, column, severity, source, code, message).
+   */
+  diagnostics?:
     | {
         [k: string]: unknown;
       }
@@ -1006,7 +1034,7 @@ export interface PayloadMcpApiKey {
      */
     docsAccessDelete?: boolean | null;
     /**
-     * The sync audit log, newest first: source, repository, branch, commit, actor, mode (dry-run/sync), status, file counts, warnings and errors. Pass id for one run with its full plan summary.
+     * The sync audit log, newest first: source, repository, branch, commit, actor, mode (dry-run/sync), status, file counts, warnings, errors and Markdown diagnostics counts (payload-markdown renderer findings plus broken links/anchors). Pass id for one run with its full plan summary and every diagnostic (path, line, column, severity, code, message).
      */
     docsSyncRuns?: boolean | null;
     /**
@@ -1524,11 +1552,13 @@ export interface DocsSetsSelect<T extends boolean = true> {
               id?: T;
             };
       };
+  strictChecks?: T;
   sync?:
     | T
     | {
         lastSyncedAt?: T;
         lastStatus?: T;
+        diagnostics?: T;
         projectTitle?: T;
         projectDescription?: T;
       };
@@ -1649,6 +1679,7 @@ export interface DocsSyncRunsSelect<T extends boolean = true> {
   fileCount?: T;
   totalBytes?: T;
   summary?: T;
+  diagnostics?: T;
   warnings?:
     | T
     | {

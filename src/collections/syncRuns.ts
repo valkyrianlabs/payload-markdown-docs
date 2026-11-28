@@ -85,6 +85,15 @@ export const createSyncRunsCollection = ({
       type: 'json',
     },
     {
+      name: 'diagnostics',
+      type: 'json',
+      admin: {
+        description:
+          'Renderer diagnostics and link/anchor checks of this run: counts, scope, strict verdict and items (path, line, column, severity, source, code, message).',
+        readOnly: true,
+      },
+    },
+    {
       name: 'warnings',
       type: 'array',
       fields: [

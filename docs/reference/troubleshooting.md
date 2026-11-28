@@ -114,6 +114,24 @@ the synced `title`, `description`, `navTitle`, and `order`
 added are checked for content only until their next successful sync. CMS-only
 fields such as hero images and nav overrides are never overwritten by a sync.
 
+## `diagnostics_failed`
+
+Strict checks are on (`pmdocs push --strict`, or the docs set's **Strict Markdown checks**) and a
+page has a payload-markdown warning or error, or a broken link or anchor, or not every page could
+be checked within the render budget (`check_budget_exhausted`). No docs, assets or docs set fields
+were written; a failed sync run records the findings (`syncRunId` in the response). The
+response carries the full `diagnostics` report; `pmdocs` prints one line per finding
+(`path:line:col severity code message`) and older clients list them as `error.issues`. Fix the
+pages, or check them first with `pmdocs plan --endpoint ... --strict`. See
+[Markdown diagnostics](/workflow/diagnostics).
+
+## `diagnostics_unavailable`
+
+With `--strict`, `pmdocs` reports this when the server cannot check: it predates
+payload-markdown-docs 1.4 and refused the strict request (manifest version 2) before doing
+anything. As a finding from the server itself it means `payload-markdown/render`
+could not be loaded (payload-markdown 1.8.1 or later is required); the cause is in the server log.
+
 ## Docs Still Served At An Old Route
 
 Docs set and group route changes rewrite generated docs routes immediately

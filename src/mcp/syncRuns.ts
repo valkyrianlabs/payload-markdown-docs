@@ -30,6 +30,12 @@ export type SyncRunSummary = {
   commit?: string
   completedAt?: string
   deleteBehavior?: string
+  /**
+   * Renderer diagnostics and link checks: error/warning/info counts, the pages checked, the
+   * scope and the strict verdict. With `id`, also every item (path, line, column, severity,
+   * source, code, message).
+   */
+  diagnostics?: Record<string, unknown>
   errorCount: number
   /** With `id` only. */
   errors?: string[]
@@ -52,9 +58,24 @@ export type SyncRunSummary = {
   warnings?: string[]
 }
 
+const diagnosticsOf = (value: unknown, detailed: boolean): Record<string, unknown> | undefined => {
+  if (!isRecord(value)) {
+    return undefined
+  }
+
+  if (detailed) {
+    return value
+  }
+
+  const { items: _items, ...counts } = value
+
+  return counts
+}
+
 const summarize = (req: PayloadRequest, slug: string, doc: Doc, detailed: boolean): SyncRunSummary => {
   const warnings = messages(doc.warnings)
   const errors = messages(doc.errors)
+  const diagnostics = diagnosticsOf(doc.diagnostics, detailed)
 
   return {
     id: doc.id as number | string,
@@ -64,6 +85,7 @@ const summarize = (req: PayloadRequest, slug: string, doc: Doc, detailed: boolea
     ...(text(doc.commit) ? { commit: text(doc.commit) } : {}),
     ...(text(doc.completedAt) ? { completedAt: text(doc.completedAt) } : {}),
     ...(text(doc.deleteBehavior) ? { deleteBehavior: text(doc.deleteBehavior) } : {}),
+    ...(diagnostics ? { diagnostics } : {}),
     errorCount: errors.length,
     ...(detailed ? { errors } : {}),
     ...(typeof doc.fileCount === 'number' ? { fileCount: doc.fileCount } : {}),

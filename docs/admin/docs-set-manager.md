@@ -26,6 +26,9 @@ It exists so users manage docs from one central docs set context instead of mana
 - docs with overrides
 - generated docs grouped by source path
 - links to generated docs records
+- the Markdown diagnostics of the last applied sync: counts in the sync summary
+  and the first findings (`path:line:col severity code message`) in a
+  **Markdown Diagnostics** panel ([Markdown diagnostics](/workflow/diagnostics))
 
 ## What It Does Not Do
 

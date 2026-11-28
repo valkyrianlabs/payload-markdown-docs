@@ -128,6 +128,9 @@ struct ProjectValidation {
 
 struct ValidationResult {
   std::vector<ValidatedAsset> assets;
+  // The manifest `checks` object (false when absent or invalid).
+  bool checks_full = false;
+  bool checks_strict = false;
   std::string delete_behavior = "archive";
   std::vector<ValidatedFile> files;
   bool mode_dry_run = true;
@@ -205,6 +208,46 @@ bool is_allowed_asset_content_type(std::string_view content_type);
 ProjectValidation validate_project(const json& project);
 // docs/stack.toml -> the wire object (C++ only: the server never reads TOML).
 ProjectValidation parse_stack_toml(std::string_view toml);
+
+// Sync diagnostics (the `diagnostics` object of sync responses; contracts/README.md,
+// "Sync diagnostics"). Read leniently: unknown keys are ignored, so newer servers can add
+// fields; items without a string message are skipped.
+struct DiagnosticItem {
+  std::optional<std::string> code;
+  std::optional<long long> column;
+  std::optional<long long> line;
+  std::string message;
+  std::optional<std::string> path;
+  std::string severity = "warning";  // error, warning or info; anything else reads as warning
+  std::string source = "render";
+};
+
+struct DiagnosticsReport {
+  long long errors = 0;
+  long long warnings = 0;
+  long long infos = 0;
+  std::vector<DiagnosticItem> items;
+  long long omitted = 0;
+  long long pages_checked = 0;
+  long long pages_total = 0;
+  long long pages_unchecked = 0;  // in scope but not checked (render budget)
+  std::vector<std::string> ignored;  // requested checks the server did not honour
+  bool passed = true;
+  std::string scope = "changed";
+  std::string status = "checked";
+  bool strict = false;
+};
+
+// The response body's `diagnostics`, when it is an object (servers before 1.4 send none).
+std::optional<DiagnosticsReport> parse_diagnostics_report(const json& response_body);
+// Server text made safe for a terminal: C0/C1 control characters (ESC included) become `?`,
+// tab, CR and LF a space (twin of src/sync/diagnostics.ts terminalSafe).
+std::string terminal_safe(std::string_view text);
+// `path:line:col severity code message` (twin of src/sync/diagnostics.ts formatSyncDiagnostic).
+std::string format_diagnostic(const DiagnosticItem& item);
+// Whether diagnostics make a command fail: the server's strict verdict, or `--strict` against
+// a server that did not check.
+bool diagnostics_failed(const std::optional<DiagnosticsReport>& report, bool strict_requested);
 
 // Manifests.
 bool is_valid_delete_behavior(const std::string& value);

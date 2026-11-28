@@ -1031,6 +1031,20 @@ std::string docs_command_help_text(std::string_view command) {
     out << "  --existing-assets <path>   JSON array of existing asset records.\n";
     out << "  --publish                  Plan published output, like push --publish.\n";
     out << "  --delete-behavior <value>  archive, delete, draft, or ignore.\n";
+    out << "\n";
+    out << "Server plan (a signed dry run; same credentials as push):\n";
+    out << "  --endpoint <url>           Sync endpoint URL. The server plans against its records and reports\n";
+    out << "                             Markdown diagnostics (payload-markdown renderer) and broken links/anchors,\n";
+    out << "                             one line each: path:line:col severity code message.\n";
+    out << "  --allow-insecure-http      Allow a plain http:// endpoint on any host (trusted networks only).\n";
+    out << "  --key-id <id>              Server-configured Ed25519 key id.\n";
+    out << "  --private-key-file <path>  Private key file from keygen, or an unencrypted OpenSSH Ed25519 key.\n";
+    out << "  --private-key-env <name>   Environment variable containing the private key.\n";
+    out << "  --github-oidc              Use GitHub Actions OIDC bearer auth instead of Ed25519.\n";
+    out << "  --oidc-token-env <name>    Environment variable containing an already-fetched OIDC token.\n";
+    out << "  --strict                   Exit 1 on any warning or error diagnostic (the server checks every page).\n";
+    out << "  --full-check               Check every page, not only the pages this sync creates or changes.\n";
+    out << "\n";
   }
 
   out << "  --json                     Print JSON output.\n";
@@ -1083,6 +1097,10 @@ Options:
   --github-oidc             Use GitHub Actions OIDC bearer auth instead of Ed25519.
   --oidc-token-env <name>   Environment variable containing an already-fetched OIDC token.
   --dry-run                 Validate and submit a dry-run request without applying writes.
+  --strict                  Strict Markdown checks: the server rejects the sync (nothing is written) when
+                            any page has a warning or error diagnostic or a broken link or anchor; a
+                            dry run exits 1 instead. Every page is checked.
+  --full-check              Check every page, not only the pages this sync creates or changes.
   --strict-routes           Fail when assets are included but public Next asset route files are missing.
   --publish                 Request published output. Server must allow publishing.
   --delete-behavior <value> archive, delete, draft, or ignore. Defaults to archive.
@@ -1100,6 +1118,10 @@ Options:
   --max-body-bytes <number> Maximum serialized request body bytes; match the server's sync
                             maxBodyBytes. Defaults to 5000000.
   --help                    Show this help.
+
+The server renders the pages a sync creates or changes with payload-markdown and reports what the
+renderer finds plus broken links and anchors, one line each: path:line:col severity code message.
+--json adds them as "diagnostics" (the server's report) and "diagnosticsFailed".
 
 GitHub OIDC requires workflow permissions: id-token: write and contents: read.
 Hard delete requires explicit server sync.allowHardDelete. Existing collection and block targets are not supported yet.
@@ -1891,25 +1913,33 @@ CommandResult run(std::vector<std::string_view> args) {
     manifest_requested = true;
   });
 
+  // The sync endpoint, its credentials and the server-side checks (push, and plan --endpoint).
+  const auto add_endpoint_options = [](CLI::App* command, SyncEndpointOptions& options) {
+    command->add_option("--endpoint", options.endpoint, "Full Payload sync endpoint URL.");
+    command->add_flag("--allow-insecure-http", options.allow_insecure_http, "Allow a plain http:// endpoint on a non-loopback host.");
+    command->add_option("--key-id", options.key_id, "Server-configured Ed25519 key id.");
+    command->add_option("--private-key-file", options.private_key_file, "Private key file.");
+    command->add_option("--private-key-env", options.private_key_env, "Private key environment variable.");
+    command->add_flag("--github-oidc", options.github_oidc, "Use GitHub Actions OIDC bearer auth instead of Ed25519.");
+    command->add_option("--oidc-token-env", options.oidc_token_env, "Environment variable containing an already-fetched OIDC token.");
+    command->add_flag("--strict", options.strict, "Fail on warning-or-worse Markdown diagnostics or broken links.");
+    command->add_flag("--full-check", options.full_check, "Have the server check every page, not only changed ones.");
+  };
+
   auto* plan = app.add_subcommand("plan", "Build a dry sync plan against optional existing docs records.");
   plan_options_refs = add_docs_options(plan, plan_options);
   plan->add_option("--existing", plan_options.existing_path, "JSON array of existing docs records.");
   plan->add_option("--existing-assets", plan_options.existing_assets_path, "JSON array of existing asset records.");
   plan->add_flag("--publish", plan_options.publish, "Plan published output (like push --publish).");
   plan->add_option("--delete-behavior", plan_options.delete_behavior, "archive, delete, draft, or ignore.");
+  add_endpoint_options(plan, plan_options);
   plan->callback([&plan_requested]() {
     plan_requested = true;
   });
 
   auto* push = app.add_subcommand("push", "Sign and upload a docs package manifest to a Payload sync endpoint.");
   push_options_refs = add_docs_options(push, push_options);
-  push->add_option("--endpoint", push_options.endpoint, "Full Payload sync endpoint URL.");
-  push->add_flag("--allow-insecure-http", push_options.allow_insecure_http, "Allow a plain http:// endpoint on a non-loopback host.");
-  push->add_option("--key-id", push_options.key_id, "Server-configured Ed25519 key id.");
-  push->add_option("--private-key-file", push_options.private_key_file, "Private key file.");
-  push->add_option("--private-key-env", push_options.private_key_env, "Private key environment variable.");
-  push->add_flag("--github-oidc", push_options.github_oidc, "Use GitHub Actions OIDC bearer auth instead of Ed25519.");
-  push->add_option("--oidc-token-env", push_options.oidc_token_env, "Environment variable containing an already-fetched OIDC token.");
+  add_endpoint_options(push, push_options);
   push->add_flag("--dry-run", push_options.dry_run, "Submit a dry-run request.");
   push->add_flag("--strict-routes", push_options.strict_routes, "Fail when public asset route files are missing.");
   push->add_flag("--publish", push_options.publish, "Request published output.");
