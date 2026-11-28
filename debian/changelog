@@ -1,3 +1,10 @@
+pmdocs (1.4.1-1) unstable; urgency=medium
+
+  * Fix: a synced asset over 40,000 characters failed the sync at apply time;
+    asset content now accepts anything the manifest limits allow.
+
+ -- Valkyrian Labs <maintainers@valkyrianlabs.com>  Sat, 28 Nov 2026 21:29:53 +0000
+
 pmdocs (1.4.0-1) unstable; urgency=medium
 
   * Parse numeric frontmatter values with strtod_l in the "C" locale instead of

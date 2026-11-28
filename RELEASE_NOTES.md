@@ -1,5 +1,15 @@
 # Payload Markdown Docs release notes
 
+<!-- vl-release:entry version=1.4.1 -->
+## 1.4.1 — Synced assets larger than 40,000 characters
+
+_Released 2026-11-28_
+
+A synced asset (a skill file, for example) larger than 40,000 characters passed validation and
+then failed the whole sync when it was applied, with "Sync apply failed" and nothing written.
+The limit was Payload's default for the field that stores asset content, far below the 500 KB a
+file may have. Assets up to the manifest limits are stored now. No database change is needed.
+
 <!-- vl-release:entry version=1.4.0 -->
 ## 1.4.0 — Markdown diagnostics and link checks at sync; Homebrew on macOS 15
 
