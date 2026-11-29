@@ -71,9 +71,25 @@ pmdocs_deps = [
   tomlplusplus_dep,
 ]
 
+# The vendored payload-markdown directive spec, embedded so `pmdocs facts`
+# reads docs tables with the kinds and grammar it was tested against.
+pmdocs_pm_contract_dir = meson.project_source_root() / 'contracts' / 'payload-markdown'
+pmdocs_python = find_program('python3', 'python')
+pmdocs_directive_spec_h = custom_target(
+  'directive_spec_data.hpp',
+  input: files('..' / 'contracts' / 'payload-markdown' / 'directive-spec.json'),
+  output: 'directive_spec_data.hpp',
+  command: [pmdocs_python, files('tools/embed_resource.py'), '@INPUT@', '@OUTPUT@', 'kDirectiveSpecJson'],
+)
+
 pmdocs_sources = files(
   'src/cli.cpp',
+  'src/directive_spec.cpp',
   'src/docs.cpp',
+  'src/docs_blocks.cpp',
+  'src/docs_table.cpp',
+  'src/facts.cpp',
+  'src/markdown_inline.cpp',
   'src/sync_contract.cpp',
 )
 
@@ -81,6 +97,7 @@ pmdocs_lib = static_library(
   'pmdocs_core',
   pmdocs_sources,
   pmdocs_config_h,
+  pmdocs_directive_spec_h,
   dependencies: pmdocs_deps,
   include_directories: pmdocs_include_dirs,
 )
@@ -115,6 +132,28 @@ pmdocs_contract_test_exe = executable(
   link_with: pmdocs_lib,
 )
 
+pmdocs_docs_table_test_exe = executable(
+  'pmdocs_docs_table_tests',
+  files('tests/docs_table_tests.cpp'),
+  dependencies: [
+    doctest_dep,
+    nlohmann_json_dep,
+  ],
+  include_directories: pmdocs_include_dirs,
+  link_with: pmdocs_lib,
+)
+
+pmdocs_facts_test_exe = executable(
+  'pmdocs_facts_tests',
+  files('tests/facts_tests.cpp'),
+  dependencies: [
+    doctest_dep,
+    nlohmann_json_dep,
+  ],
+  include_directories: pmdocs_include_dirs,
+  link_with: pmdocs_lib,
+)
+
 pmdocs_contract_vectors_dir = meson.project_source_root() / 'contracts' / 'vectors'
 pmdocs_contract_test_env = environment()
 pmdocs_contract_test_env.set('PMDOCS_CONTRACT_VECTORS_DIR', pmdocs_contract_vectors_dir)
@@ -139,6 +178,10 @@ test('pmdocs validate project fixture', pmdocs_exe, args: ['validate', pmdocs_pr
 test('pmdocs manifest project fixture', pmdocs_exe, args: ['manifest', pmdocs_project_fixture, '--source', 'payload-markdown-docs', '--no-skills'])
 test('pmdocs unit tests', pmdocs_test_exe)
 test('pmdocs contract vectors', pmdocs_contract_test_exe, env: pmdocs_contract_test_env)
+
+pmdocs_docs_table_test_env = environment()
+pmdocs_docs_table_test_env.set('PMDOCS_PM_CONTRACT_DIR', pmdocs_pm_contract_dir)
+test('pmdocs docs-table vectors', pmdocs_docs_table_test_exe, env: pmdocs_docs_table_test_env)
 
 summary(
   {
