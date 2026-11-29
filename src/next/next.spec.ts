@@ -3234,7 +3234,7 @@ describe('Payload Markdown Docs references and reference chrome', () => {
       outline(
         Array.from({ length: 13 }, (_, index) => ({ ...modeEntry, id: `e${index}`, name: `--o${index}` })),
         [{ id: 'a', depth: 2, text: 'A' }],
-      ) as Parameters<typeof getPayloadMarkdownDocsRail>[0],
+      ) as unknown as Parameters<typeof getPayloadMarkdownDocsRail>[0],
     )
 
     expect(rail.entries).toHaveLength(1)
