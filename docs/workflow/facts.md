@@ -62,6 +62,7 @@ timeout = 120                      # seconds, optional, default 120
 [[source]]
 name = "config"
 scan = ["core/include/config/*.hpp", "core/src/**/*.cpp"]
+literal = "default"                # optional: the field a marked line's literal fills
 ```
 
 The file is strict: an unknown key, a source with both or neither of `run` and
@@ -103,7 +104,9 @@ the configuration is stale. The scanner is deliberately small. On each line:
 3. when the code before the line's first comment opener (`//`, `/*`, `#`, `--`,
    `<!--`) ends with `=` or `:` and a plain literal (a decimal number, a quoted
    string, `true` or `false`, optionally followed by `;` or `,`), that literal is
-   the field `value` unless `value=` is given.
+   the field `value` unless `value=` is given. `literal = "<field>"` on the
+   source makes it fill that field instead; an explicit `<field>=` on the marker
+   still wins.
 
 ```cpp
 uint32_t max_parts_in_flight = 4;            // @fact config:transfer.max_parts_in_flight
@@ -114,6 +117,23 @@ rhs.port = node["port"].as<uint16_t>(8080);  // @fact config:websocket_server.po
 Every `@fact` followed by whitespace on a scanned line is a marker, so a stray
 one (in prose, or an id of another source) fails the extraction with its
 `path:line`; anything that is not `key=value` after the id fails too.
+
+A source whose marked lines are configuration defaults:
+
+```toml
+[[source]]
+name = "config"
+scan = ["src/config.hpp"]
+literal = "default"
+```
+
+```cpp
+uint32_t worker_threads = 0;  // @fact config:sync.worker_threads
+```
+
+gives `{"id": "config:sync.worker_threads", "default": 0, "_source": "src/config.hpp:12"}`,
+which a column headed "Default" compares against. `literal` is a field name
+(not `id`, not starting with `_`) and only applies to `scan` sources.
 
 Expressions are never evaluated: `64ull << 20`, `4u` or `as<uint16_t>(8080)`
 give no `value`. Write it on the marker, or use a project extractor. `_source` is
@@ -140,9 +160,36 @@ own grammar:
   `fact` = `-`: it is never bound.
 - **Columns** map to fields through the kind's header aliases, else the header's
   slug (`Max parts` is the field `max_parts`).
+- **Not bound:** a `fact` cell or `fact="…"` attribute that is exactly `-` (a
+  `` `-` `` code span counts too) marks a row the author adds on purpose. It has no
+  explicit and no implicit id, is never `unknown-fact`, never `duplicate-key`, and
+  `complete` does not count it.
 - `keep="<row key>:<field>, …"` marks cells whose authored value wins.
 - `complete` asks for an error when the table does not list a source row;
   `omit="<key>, …"` exempts deliberate gaps (and everything below them).
+
+### Values in prose: `:fact`
+
+One value in a sentence, a heading, a list item or any table cell is bound with
+the inline `:fact` directive:
+
+```md
+The device listens on port :fact[36972]{id="config:device.port"}
+and uploads in parts of :fact[`64 MiB`]{id="config:transfer.part_size" field="default"}.
+```
+
+- The label is the value as written; it renders exactly as written, with no
+  trace of the binding. It compares like a cell: code marks, emphasis and
+  escapes do not matter.
+- `id` is a full fact id (`<source>:<id>`); `field` is optional and defaults to
+  `value`. A missing or relative `id`, or a malformed `field`, is
+  `invalid-binding`.
+- An empty label (`:fact[]{…}`) is a blank that `fill` writes.
+- Not a directive: `\:fact[…]`, a `:fact` in a code span or fence, and a `:fact`
+  directly after a letter, digit, `_` or `:` (`x:fact[…]`).
+
+A `:fact` in a table cell makes the cell compare as its label, so a bound table
+can hold one too.
 
 Bindings are optional at every level: a table without `from` is not bound, a
 bound table may hold rows without a fact, and a bound row may have blank cells.
@@ -156,7 +203,7 @@ bound table may hold rows without a fact, and a bound row may have blank cells.
 | `pmdocs facts scaffold <id-or-prefix>` | Prints a ready `::docs-table` and pipe table for the facts directly below an id, to paste and prune. The kind follows the facts' `kind` field (`option` gives `options`); `--kind` and `--columns a,b` override. |
 | `pmdocs facts fill [<path>…]` | Writes blank bound cells. `--fix` also rewrites drifted cells (never `keep` ones, never prose); `--dry-run` writes nothing. |
 | `pmdocs facts check [<path>…]` | The CI gate. `--json` for machines. |
-| `pmdocs facts unused [<prefix>]` | Facts bound nowhere, minus those an `omit` covers. `--exit-code` exits `1` when the list is not empty. |
+| `pmdocs facts unused [<prefix>]` | Facts bound nowhere (by a row or a `:fact`), minus those an `omit` covers. `--exit-code` exits `1` when the list is not empty. |
 | `pmdocs facts export` | The extracted facts as JSON Lines; `--json` for one array. |
 
 Every command takes `--docs <dir>` (default `./docs`), `--config <file>` and
@@ -167,7 +214,9 @@ endings, a missing final newline) are kept. Code and type fields are written in
 backticks with `\|` escapes, booleans as `yes`/`no`, prose fields (the summary)
 as plain text, and only when blank. An explicit `null` writes nothing. On an
 `:::entry`, only an attribute that exists with an empty value (`type=""`) on a
-one-line marker is filled; anything else is reported as "fill by hand".
+one-line marker is filled; anything else is reported as "fill by hand". For a
+`:fact`, only the label changes: a blank label is written, and `--fix` rewrites
+a drifted one, as plain text, or as a code span when the label was one.
 
 ## What check reports
 
@@ -176,11 +225,12 @@ Findings print as `path:line:col: code: message`, errors first, then a summary.
 | Code | Severity | When |
 | --- | --- | --- |
 | `drift` | error | A bound cell states a value and the fact a different one. The message gives both values and the fact's `_source`. |
-| `unknown-fact` | error | A binding names an id no source has (an explicit `fact`, or a row's implicit id). |
+| `unknown-fact` | error | A binding names an id no source has (an explicit `fact`, a `:fact`, or a row's implicit id). |
 | `unknown-source` | error | A binding's source is not declared in `facts.toml`. |
 | `incomplete` | error | A `complete` table does not list source rows (they are listed). |
 | `invalid-binding`, `duplicate-key` | error | The renderer's binding diagnostics. |
-| `fillable` | note | A blank bound cell whose fact has a value. |
+| `fillable` | note | A blank bound cell or `:fact` whose fact has a value. |
+| `unchecked-fact` | note | A `:fact` whose field the fact does not have: nothing is compared. The message lists the fields it has. |
 
 Never reported: blank cells, fields the fact lacks, prose fields, the name
 column, unbound tables and rows, and source rows a table without `complete` does

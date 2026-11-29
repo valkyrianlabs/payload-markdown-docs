@@ -122,7 +122,8 @@ changing such a table. In short:
 2. `pmdocs facts ls` and `pmdocs facts scaffold <id>` to see what exists; paste
    the table where it reads best.
 3. Prune rows and write the summaries and prose. Bind what the source knows and
-   write the rest by hand.
+   write the rest by hand: a row the source does not have gets fact `-`, and a
+   single value in prose is bound with `:fact[value]{id="<source>:<id>"}`.
 4. `pmdocs facts fill`, then `pmdocs facts check`.
 5. When `check` shows the source is wrong or thin, fix the source registry
    rather than overriding the docs; `keep="row:field"` is the last resort.

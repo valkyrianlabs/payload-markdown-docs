@@ -512,3 +512,106 @@ TEST_CASE("the CLI surface") {
   CHECK(pmdocs::run({"facts", "show"}).exit_code != 0);
   CHECK(pmdocs::run({"--help"}).stdout_text.find("facts") != std::string::npos);
 }
+
+TEST_CASE("scan sources: literal names the field a marker line's literal fills") {
+  const auto config = facts::parse_facts_config("[[source]]\nname = \"config\"\nscan = [\"src/config.hpp\"]\nliteral = \"default\"\n", "/p/docs/facts.toml", {.docs = "/p/docs"});
+  CHECK(config.sources.front().literal == "default");
+  CHECK(facts::parse_facts_config("[[source]]\nname = \"c\"\nscan = [\"x\"]\n", "/p/docs/facts.toml", {.docs = "/p/docs"}).sources.front().literal == "value");
+  CHECK(error_message("[[source]]\nname=\"a\"\nrun=[\"x\"]\nliteral=\"default\"\n").find("scan sources only") != std::string::npos);
+  CHECK(error_message("[[source]]\nname=\"a\"\nscan=[\"x\"]\nliteral=\"id\"\n").find("literal must be a field name") != std::string::npos);
+  CHECK(error_message("[[source]]\nname=\"a\"\nscan=[\"x\"]\nliteral=\"_x\"\n").find("literal must be a field name") != std::string::npos);
+  CHECK(error_message("[[source]]\nname=\"a\"\nscan=[\"x\"]\nliteral=\"two words\"\n").find("literal must be a field name") != std::string::npos);
+
+  const auto found = facts::scan_fact_markers("config", "src/config.hpp",
+    "uint32_t worker_threads = 0;  // @fact config:sync.worker_threads\n"
+    "uint32_t port = 8080;  // @fact config:sync.port default=9090\n"
+    "uint32_t x = 1;  // @fact config:sync.x value=2\n",
+    "default");
+  REQUIRE(found.size() == 3);
+  CHECK(found[0].fields["default"] == 0);
+  CHECK_FALSE(found[0].fields.contains("value"));
+  CHECK(found[1].fields["default"] == 9090);
+  CHECK(found[2].fields["default"] == 1);
+  CHECK(found[2].fields["value"] == 2);
+
+  Project project;
+  project.write("src/config.hpp", "uint32_t worker_threads = 0;  // @fact config:sync.worker_threads\n");
+  project.write("docs/facts.toml", "[[source]]\nname = \"config\"\nscan = [\"src/config.hpp\"]\nliteral = \"default\"\n");
+  project.write("docs/page.md", "::docs-table{kind=\"fields\" from=\"config:\"}\n| Key | Default |\n| --- | --- |\n| `sync.worker_threads` | `4` |\n");
+  const auto result = project.run("check");
+  CHECK(result.exit_code == 1);
+  CHECK(result.stdout_text.find("drift: sync.worker_threads default: the docs say \"4\", the source says 0 (src/config.hpp:1)") != std::string::npos);
+}
+
+TEST_CASE(":fact bindings: check, fill, unused and show") {
+  Project project;
+  project.cli_source(kOptions);
+  const std::string page =
+    "# Count is :fact[3]{id=\"cli:x --count\" field=\"default\"}\r\n"
+    "\r\n"
+    "The default is :fact[`4`]{id=\"cli:x --count\" field=\"default\"} and the type\r\n"
+    ":fact[]{id=\"cli:x --count\" field=\"type\"}; since :fact[1.10]{id=\"cli:x --version\" field=\"since\"}.\r\n"
+    "\r\n"
+    "- Missing: :fact[x]{id=\"cli:x --nope\"}\r\n"
+    "- Other: :fact[y]{id=\"api:thing\"}\r\n"
+    "\r\n"
+    "> Unchecked: :fact[z]{id=\"cli:x --mode\" field=\"range\"}\r\n"
+    "\r\n"
+    "| Setting | Value |\r\n"
+    "| --- | --- |\r\n"
+    "| Yes | :fact[]{id=\"cli:x --yes\" field=\"type\"} |\r\n"
+    "| Mode | :fact[]{id=\"cli:x --mode\" field=\"type\"} |\r\n"
+    "\r\n"
+    "Bad: :fact[1]{id=\"relative\"}\r\n";
+  project.write("docs/page.md", page);
+
+  const auto check = project.run("check");
+  CHECK(check.exit_code == 1);
+  CHECK(check.stdout_text.find("page.md:3:16: drift: :fact \"cli:x --count\" default: the docs say \"4\", the source says 3") != std::string::npos);
+  CHECK(check.stdout_text.find("page.md:1:") == std::string::npos);
+  CHECK(check.stdout_text.find("page.md:4:1: fillable: :fact \"cli:x --count\" is blank; the source has \"n\"") != std::string::npos);
+  CHECK(check.stdout_text.find("since") == check.stdout_text.rfind("since"));
+  CHECK(check.stdout_text.find("page.md:6:12: unknown-fact: :fact binds \"cli:x --nope\"") != std::string::npos);
+  CHECK(check.stdout_text.find("page.md:7:10: unknown-source: :fact binds \"api:thing\"") != std::string::npos);
+  CHECK(check.stdout_text.find("page.md:9:14: unchecked-fact: :fact \"cli:x --mode\" binds field \"range\", which the fact does not have, so nothing is compared. Its fields: kind, type, default, summary") != std::string::npos);
+  CHECK(check.stdout_text.find("page.md:16:6: invalid-binding") != std::string::npos);
+  CHECK(check.stdout_text.find("4 errors, 4 notes") != std::string::npos);
+
+  const auto filled = project.run("fill");
+  CHECK(filled.exit_code == 0);
+  CHECK(filled.stdout_text.find("page.md:4: fill :fact cli:x --count type = n") != std::string::npos);
+  const auto after_fill = project.read("docs/page.md");
+  CHECK(after_fill.find(":fact[n]{id=\"cli:x --count\" field=\"type\"}; since") != std::string::npos);
+  CHECK(after_fill.find("| Yes | :fact[flag]{id=\"cli:x --yes\" field=\"type\"} |\r\n") != std::string::npos);
+  CHECK(after_fill.find("| Mode | :fact[off\\|on]{id=\"cli:x --mode\" field=\"type\"} |\r\n") != std::string::npos);
+  CHECK(after_fill.find(":fact[`4`]") != std::string::npos);
+
+  const auto fixed = project.run("fill", {}, true);
+  CHECK(fixed.stdout_text.find("fix :fact cli:x --count default: \"4\" -> `3`") != std::string::npos);
+  const auto after_fix = project.read("docs/page.md");
+  CHECK(after_fix.find("The default is :fact[`3`]{id=\"cli:x --count\" field=\"default\"} and the type\r\n") != std::string::npos);
+  CHECK(after_fix.starts_with("# Count is :fact[3]{"));
+  CHECK(after_fix.ends_with("Bad: :fact[1]{id=\"relative\"}\r\n"));
+
+  const auto unused = project.run("unused");
+  CHECK(unused.stdout_text.find("cli:x --count") == std::string::npos);
+  CHECK(unused.stdout_text.find("cli:x --json") != std::string::npos);
+
+  const auto show = project.run("show", {"cli:x --version"});
+  CHECK(show.stdout_text.find("page.md:4 (inline)") != std::string::npos);
+}
+
+TEST_CASE("a :fact inside a bound table cell is written through the :fact") {
+  Project project;
+  project.cli_source(kOptions);
+  project.write("docs/page.md",
+    "::docs-table{kind=\"options\" from=\"cli:x\"}\n"
+    "| Option | Default |\n"
+    "| --- | --- |\n"
+    "| `--count` | :fact[]{id=\"cli:x --count\" field=\"default\"} |\n"
+    "| `--mode` | |\n");
+  const auto filled = project.run("fill");
+  CHECK(filled.exit_code == 0);
+  CHECK(project.read("docs/page.md").find("| `--count` | :fact[3]{id=\"cli:x --count\" field=\"default\"} |\n") != std::string::npos);
+  CHECK(project.run("check").exit_code == 0);
+}

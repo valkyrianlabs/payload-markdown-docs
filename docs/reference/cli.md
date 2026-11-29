@@ -490,9 +490,22 @@ extractor protocol, the `@fact` scanner and the check rules.
 | `show <id>` | One fact's fields, `_source`, and where the docs bind it (exit `1` for an unknown id). |
 | `scaffold <id-or-prefix>` | Prints a `::docs-table` and pipe table for the facts directly below an id. `--kind <kind>`, `--columns <a,b>`. |
 | `fill [<path>…]` | Writes blank bound cells. `--fix` also rewrites drifted cells; `--dry-run` writes nothing. |
-| `check [<path>…]` | Fresh extraction, then `drift`, `unknown-fact`, `unknown-source`, `incomplete`, `invalid-binding` and `duplicate-key` errors and `fillable` notes. |
+| `check [<path>…]` | Fresh extraction, then `drift`, `unknown-fact`, `unknown-source`, `incomplete`, `invalid-binding` and `duplicate-key` errors and `fillable` and `unchecked-fact` notes. |
 | `unused [<prefix>]` | Facts bound nowhere in the docs. `--exit-code` exits `1` when there are any. |
 | `export` | The extracted facts as JSON Lines. |
+
+Bindings are `docs-table` rows (implicit through `from`, or explicit through a
+`fact` column or `fact="…"`; `-` marks a row as not bound) and inline
+`:fact[value]{id="…" field="…"}` values in prose and cells. A `scan` source can
+set `literal = "<field>"` to choose the field a marked line's plain literal
+fills (`value` otherwise):
+
+```toml
+[[source]]
+name = "config"
+scan = ["src/config.hpp"]
+literal = "default"
+```
 
 Options of every facts command:
 

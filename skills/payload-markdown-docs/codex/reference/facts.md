@@ -24,6 +24,7 @@ run = ["python3", "docs/_tools/cli-facts.py", "build/usage.json"]   # no shell; 
 [[source]]
 name = "config"
 scan = ["src/config/*.hpp"]                                          # built-in @fact scanner
+literal = "default"         # optional: a marked line's literal fills "default", not "value"
 ```
 
 `root` (default: the parent of the docs directory), `spec` (a site
@@ -45,7 +46,12 @@ optional. Unknown keys are errors.
    ```
 
    The scanner reads `key=value` pairs and a plain literal assigned on the same
-   line (as `value`); it never evaluates expressions.
+   line (as `value`, or the field the source's `literal` names: with
+   `literal = "default"`, `uint32_t worker_threads = 0;  // @fact
+   config:sync.worker_threads` gives `default: 0`, which a "Default" column
+   checks); an explicit `<field>=` on the marker wins. It never evaluates
+   expressions. Any `@fact` followed by a space on a scanned line is a marker,
+   so do not write it in prose there.
 2. **See what exists:** `pmdocs facts ls <prefix>`, `pmdocs facts show <id>`, then
    `pmdocs facts scaffold <id>` prints a ready `::docs-table` and pipe table.
 3. **Paste it where it reads best and prune it.** Drop rows readers do not need,
@@ -68,7 +74,16 @@ optional. Unknown keys are errors.
   positionals removed). The joiner is empty when `from` ends with `:`, else the
   table's tree separator, else a space.
 - Explicit binding: a `fact` column, or `fact="…"` on an `:::entry` (full id, or
-  relative to `from`). `-` means "this row is the author's".
+  relative to `from`).
+- `-` (or `` `-` ``) as the fact means "this row is the author's": no explicit or
+  implicit id, never `unknown-fact` or `duplicate-key`, not counted by `complete`.
+- One value in prose, a heading, a list item or any cell:
+  `:fact[36972]{id="config:device.port"}`, or with a field,
+  `` :fact[`64 MiB`]{id="config:transfer.part_size" field="default"} `` (default
+  field `value`). The label is the value as written and compares like a cell;
+  `:fact[]{…}` is a blank `fill` writes. `id` must be a full id. `\:fact[…]`, a
+  `:fact` in code, and `x:fact[…]` (right after a letter, digit, `_` or `:`) are
+  not directives.
 - Headers map to fields through the kind's aliases (`Meaning` is `summary`), else
   their slug (`Max parts` is `max_parts`).
 - `complete` makes missing source rows an error; `omit="--json, --owner"`
@@ -85,7 +100,10 @@ optional. Unknown keys are errors.
 - `incomplete` (error): a `complete` table misses source rows.
 - `invalid-binding`, `duplicate-key` (error): malformed binding attributes, or two
   rows binding the same key.
-- `fillable` (note): `fill` would write this blank cell.
+- `fillable` (note): `fill` would write this blank cell or `:fact`.
+- `unchecked-fact` (note): a `:fact` names a field the fact does not have; the
+  message lists the fields it has. Pick one with `field="…"`, or add the field
+  to the source.
 
 Blank cells, fields the source lacks, the summary (prose) and rows a
 non-`complete` table leaves out are never reported. Values compare by value:
@@ -99,7 +117,9 @@ failure.
 ## Other commands
 
 - `pmdocs facts fill --fix` also rewrites drifted cells (never `keep` ones, never
-  the summary). Only the cell's text changes.
-- `pmdocs facts unused [<prefix>]` lists facts bound nowhere (for example
+  the summary) and drifted `:fact` labels. Only the cell's text or the label
+  changes (a code-span label stays a code span).
+- `pmdocs facts unused [<prefix>]` lists facts bound nowhere (rows and `:fact`
+  both count) (for example
   undocumented commands); `--exit-code` exits `1` when there are any.
 - `pmdocs facts export` prints the facts as JSON Lines, for inspection.

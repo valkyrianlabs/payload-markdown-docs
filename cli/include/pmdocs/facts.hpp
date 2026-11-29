@@ -58,6 +58,8 @@ struct SourceConfig {
   std::string name;
   std::vector<std::string> run;
   std::vector<std::string> scan;
+  // scan: the field a marker line's plain literal fills.
+  std::string literal = "value";
   int timeout_seconds = 120;
 };
 
@@ -88,7 +90,8 @@ FactMap extract_facts(const FactsConfig& config);
 std::vector<Fact> parse_extractor_output(const std::string& source, std::string_view output);
 
 // The `@fact` markers of one file's text. Throws FactsError(3).
-std::vector<Fact> scan_fact_markers(const std::string& source, const std::string& display_path, std::string_view text);
+// `literal_field` is the field the line's plain literal fills (facts.toml `literal`).
+std::vector<Fact> scan_fact_markers(const std::string& source, const std::string& display_path, std::string_view text, const std::string& literal_field = "value");
 
 // Glob relative to root (`*`, `?`, `**`); sorted relative paths of regular files.
 std::vector<std::string> glob_files(const std::filesystem::path& root, std::string_view pattern);

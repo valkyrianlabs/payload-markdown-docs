@@ -10,3 +10,5 @@ timeout = 30
 [[source]]
 name = "config"
 scan = ["src/*.hpp"]
+# The literal a marked line assigns is the setting's default.
+literal = "default"

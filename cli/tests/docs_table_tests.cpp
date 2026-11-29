@@ -401,6 +401,10 @@ TEST_CASE("comparable values of inline Markdown") {
   CHECK(markdown::decode_directive_attribute_value("a\\\"b &amp; c", '"') == "a\"b & c");
 }
 
+std::vector<docs::DocsTableModel> tables_of(const docs::DirectiveSpec& spec, std::string_view markdown_text) {
+  return docs::extract_docs_tables(markdown_text, spec).tables;
+}
+
 TEST_CASE("block structure beyond the vectors") {
   const auto& spec = docs::builtin_directive_spec();
   const auto tables = [&](std::string_view markdown_text) { return docs::extract_docs_tables(markdown_text, spec).tables; };
@@ -452,6 +456,52 @@ TEST_CASE("block structure beyond the vectors") {
     CHECK_FALSE(docs::implicit_fact_id(extraction.tables[0], rows[0]));
     CHECK(*docs::implicit_fact_id(extraction.tables[0], rows[1]) == "cli:x set");
     CHECK(extraction.diagnostics.empty());
+  }
+}
+
+TEST_CASE("inline directives beyond the vectors") {
+  const auto& spec = docs::builtin_directive_spec();
+  const auto facts = [&](std::string_view markdown_text) { return docs::extract_docs_tables(markdown_text, spec).inline_facts; };
+
+  // Nested roles; a label continuing on the next line of its paragraph.
+  {
+    const auto found = facts(":ref[:fact[1]{id=\"a:b\"}] and :fact[two\nwords]{id=\"a:c\"}\n");
+    REQUIRE(found.size() == 2);
+    CHECK(found[0].value == "1");
+    CHECK(found[1].value == "two words");
+    CHECK(found[1].line == 1);
+  }
+
+  // Not prose: fences, code spans, raw HTML, autolinks, link text kept, marker lines.
+  CHECK(facts("```\n:fact[1]{id=\"a:b\"}\n```\n").empty());
+  CHECK(facts("<span title=\":fact[1]{id='a:b'}\">x</span>\n").empty());
+  CHECK(facts("<https://x.example/:fact[1]>\n").empty());
+  CHECK(facts(":fact[x](https://example.com)\n").empty());
+  CHECK(facts("10:fact[1]{id=\"a:b\"} &#58;fact[2]{id=\"a:b\"}\n").empty());
+
+  // Nested containers keep document lines and columns.
+  {
+    const auto found = facts("> - item :fact[*on*]{id=\"a:b\" field=\"enabled\"}\n");
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].column == 10);
+    CHECK(found[0].field == "enabled");
+    CHECK(found[0].value == "on");
+    CHECK(found[0].raw == ":fact[*on*]{id=\"a:b\" field=\"enabled\"}");
+  }
+
+  // The attribute block must close on its line.
+  {
+    const auto extraction = docs::extract_docs_tables(":fact[1]{id=\"a:b\"\nx}\n", spec);
+    CHECK(extraction.inline_facts.empty());
+    REQUIRE(extraction.diagnostics.size() == 1);
+    CHECK(extraction.diagnostics[0].code == "malformed-inline-directive");
+  }
+
+  // A role in a cell is its label's text; a role that needs a label and has none stays text.
+  {
+    const auto found = tables_of(spec, "::docs-table\n| A | B |\n| - | - |\n| a | :kbd[Ctrl+C] :kbd[] |\n");
+    REQUIRE(found.size() == 1);
+    CHECK(docs::find_field(found[0].entries[0].fields, "b")->text == "Ctrl+C :kbd[]");
   }
 }
 

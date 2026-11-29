@@ -716,7 +716,7 @@ FactMap scan_source(const SourceConfig& source, const FactsConfig& config) {
       extraction_error(source.name, error.what());
     }
 
-    for (auto& fact : scan_fact_markers(source.name, file, text)) {
+    for (auto& fact : scan_fact_markers(source.name, file, text, source.literal)) {
       if (const auto existing = facts.find(fact.id); existing != facts.end()) {
         extraction_error(source.name, "duplicate id " + json_quote(fact.id) + " at " + fact.source_location().value_or(file) + " (first at " + existing->second.source_location().value_or("?") + ")");
       }
@@ -917,13 +917,18 @@ struct Page {
   docs::DocsExtraction extraction;
 };
 
-enum class BindingKind { Explicit, Implicit };
+enum class BindingKind { Explicit, Implicit, Inline };
+
+const char* binding_kind_name(BindingKind kind) {
+  return kind == BindingKind::Explicit ? "explicit" : kind == BindingKind::Inline ? "inline" : "implicit";
+}
 
 struct Binding {
   const Page* page = nullptr;
   const docs::DocsTableModel* table = nullptr;
   const docs::DocsModelEntry* row = nullptr;
   const docs::StandaloneEntryModel* standalone = nullptr;
+  const docs::InlineFact* inline_fact = nullptr;
   std::string id;
   BindingKind kind = BindingKind::Implicit;
   std::size_t line = 0;
@@ -1033,6 +1038,7 @@ public:
   }
 
   const FactsConfig& config() const { return config_; }
+  const docs::DocsKind& default_kind() const { return *spec_.find_kind(spec_.default_kind); }
   const FactMap& facts() const { return facts_; }
   const std::vector<Page>& pages() const { return pages_; }
   const std::vector<Binding>& bindings() const { return bindings_; }
@@ -1082,6 +1088,21 @@ private:
       }
     }
 
+    for (const auto& inline_fact : page.extraction.inline_facts) {
+      if (!inline_fact.id) {
+        continue;
+      }
+
+      Binding binding;
+      binding.page = &page;
+      binding.inline_fact = &inline_fact;
+      binding.id = *inline_fact.id;
+      binding.kind = BindingKind::Inline;
+      binding.line = inline_fact.line;
+      binding.column = inline_fact.column;
+      bindings_.push_back(std::move(binding));
+    }
+
     for (const auto& entry : page.extraction.entries) {
       if (!entry.fact || entry.unbound) {
         continue;
@@ -1108,6 +1129,10 @@ const docs::DocsKind& binding_kind(const Binding& binding) {
 }
 
 std::string binding_label(const Binding& binding) {
+  if (binding.inline_fact != nullptr) {
+    return ":fact " + binding.id;
+  }
+
   if (binding.row != nullptr) {
     return binding.row->key.empty() ? binding.row->name : binding.row->key;
   }
@@ -1150,6 +1175,10 @@ std::size_t field_column(const Binding& binding, const docs::DocsField& field) {
 }
 
 std::string how_formed(const Binding& binding) {
+  if (binding.inline_fact != nullptr) {
+    return "inline :fact " + binding.inline_fact->raw;
+  }
+
   if (binding.kind == BindingKind::Explicit) {
     const auto raw = binding.row != nullptr ? binding.row->fact_raw.value_or("") : binding.standalone->fact_raw.value_or("");
     return "explicit fact " + json_quote(markdown::collapse_whitespace(raw));
@@ -1357,7 +1386,7 @@ CommandResult command_show(Workspace& workspace, const FactsCommandOptions& opti
       places.push_back({
         {"path", binding->page->display},
         {"line", binding->line},
-        {"binding", binding->kind == BindingKind::Explicit ? "explicit" : "implicit"},
+        {"binding", binding_kind_name(binding->kind)},
       });
     }
 
@@ -1388,7 +1417,7 @@ CommandResult command_show(Workspace& workspace, const FactsCommandOptions& opti
 
     for (const auto* binding : bound) {
       out << "  " << binding->page->display << ":" << binding->line << " ("
-          << (binding->kind == BindingKind::Explicit ? "explicit" : "implicit") << ")\n";
+          << binding_kind_name(binding->kind) << ")\n";
     }
   }
 
@@ -1589,6 +1618,40 @@ CommandResult command_scaffold(const Workspace& workspace, const FactsCommandOpt
   return {kExitOk, out.str(), ""};
 }
 
+std::string subject(const Binding& binding) {
+  return binding.inline_fact != nullptr ? std::string{":fact"} : "Row " + json_quote(binding_label(binding));
+}
+
+// The label `fill` writes for a :fact: plain text, or a code span when the
+// label was one; `[`, `]` and `\` escaped (and `|` in a table cell).
+std::optional<std::string> inline_label_text(const ordered_json& value, bool code, bool in_cell) {
+  if (value.is_null()) {
+    return std::nullopt;
+  }
+
+  const auto text = value_text(value);
+
+  if (text.empty()) {
+    return std::nullopt;
+  }
+
+  std::string out;
+
+  if (code) {
+    out = code_span(text);
+  } else {
+    for (const char ch : text) {
+      if (ch == '\\' || ch == '[' || ch == ']') {
+        out += '\\';
+      }
+
+      out += ch;
+    }
+  }
+
+  return in_cell ? escape_pipes(out) : out;
+}
+
 struct Change {
   std::size_t begin = 0;
   std::size_t end = 0;
@@ -1630,7 +1693,7 @@ CommandResult command_check_or_fill(Workspace& workspace, const FactsCommandOpti
 
     if (workspace.config().find_source(source) == nullptr) {
       findings.push_back({binding.page->display, binding.line, binding.column, "unknown-source", true,
-        "Row " + json_quote(binding_label(binding)) + " binds " + json_quote(binding.id) + " (" + how_formed(binding) + "), but no source named " + json_quote(source) + " is declared in " + display_path(workspace.config().file) + ".", binding.id});
+        subject(binding) + " binds " + json_quote(binding.id) + " (" + how_formed(binding) + "), but no source named " + json_quote(source) + " is declared in " + display_path(workspace.config().file) + ".", binding.id});
       continue;
     }
 
@@ -1638,7 +1701,68 @@ CommandResult command_check_or_fill(Workspace& workspace, const FactsCommandOpti
 
     if (fact == nullptr) {
       findings.push_back({binding.page->display, binding.line, binding.column, "unknown-fact", true,
-        "Row " + json_quote(binding_label(binding)) + " binds " + json_quote(binding.id) + " (" + how_formed(binding) + "), which source " + json_quote(source) + " does not have. Fix the name or the id; a row the author adds on purpose is marked with fact \"-\".", binding.id});
+        subject(binding) + " binds " + json_quote(binding.id) + " (" + how_formed(binding) + "), which source " + json_quote(source) + " does not have. Fix the name or the id"
+          + (binding.inline_fact != nullptr ? "." : "; a row the author adds on purpose is marked with fact \"-\"."), binding.id});
+      continue;
+    }
+
+    if (binding.inline_fact != nullptr) {
+      const auto& inline_fact = *binding.inline_fact;
+      const auto fact_field = fact_field_for(*fact, inline_fact.field);
+      const auto& display = binding.page->display;
+
+      if (!fact_field) {
+        if (!fill) {
+          std::string fields;
+
+          for (const auto& [key, value] : fact->fields.items()) {
+            (void)value;
+            fields += (fields.empty() ? "" : ", ") + key;
+          }
+
+          findings.push_back({display, binding.line, binding.column, "unchecked-fact", false,
+            ":fact " + json_quote(binding.id) + " binds field " + json_quote(inline_fact.field) + ", which the fact does not have, so nothing is compared. Its fields: "
+              + (fields.empty() ? "none" : fields) + " (pick one with field=\"…\").", binding.id, inline_fact.field});
+        }
+
+        continue;
+      }
+
+      const auto& value = *fact_field->second;
+      const bool matches = inline_fact.blank || value_matches(value, inline_fact.value, workspace.default_kind());
+
+      if (!fill) {
+        if (inline_fact.blank && !value.is_null()) {
+          findings.push_back({display, binding.line, binding.column, "fillable", false,
+            ":fact " + json_quote(binding.id) + " is blank; the source has " + display_value(value) + " (pmdocs facts fill writes it).", binding.id, inline_fact.field});
+        } else if (!matches) {
+          const auto location = fact->source_location();
+          findings.push_back({display, binding.line, binding.column, "drift", true,
+            ":fact " + json_quote(binding.id) + " " + inline_fact.field + ": the docs say " + json_quote(inline_fact.value) + ", the source says " + display_value(value)
+              + (location ? " (" + *location + ")" : "") + ". If the docs are right, fix the source registry.", binding.id, inline_fact.field});
+        }
+
+        continue;
+      }
+
+      if (!(inline_fact.blank || (!matches && options.fix))) {
+        continue;
+      }
+
+      const auto text = inline_label_text(value, inline_fact.label_is_code && !inline_fact.blank, inline_fact.in_table_cell);
+
+      if (!text) {
+        continue;
+      }
+
+      Change change;
+      change.begin = inline_fact.label_begin;
+      change.end = inline_fact.label_end;
+      change.replacement = *text;
+      change.line = binding.line;
+      change.description = (inline_fact.blank ? "fill :fact " : "fix :fact ") + binding.id + " " + inline_fact.field
+        + (inline_fact.blank ? " = " + *text : ": " + json_quote(inline_fact.value) + " -> " + *text);
+      changes[binding.page].push_back(std::move(change));
       continue;
     }
 
@@ -1694,6 +1818,11 @@ CommandResult command_check_or_fill(Workspace& workspace, const FactsCommandOpti
       }
 
       if (field.origin == docs::DocsField::Origin::Cell) {
+        // A cell holding a :fact is written through the :fact (only its label changes).
+        if (field.raw.find(":fact[") != std::string::npos || (blank && !markdown::js_trim(field.raw).empty())) {
+          return;
+        }
+
         if (!field.location) {
           by_hand.push_back(binding.page->display + ":" + std::to_string(line) + ": fill by hand: " + label + " " + key + " (the row has no cell for it)");
           return;
@@ -2121,8 +2250,8 @@ FactsConfig parse_facts_config(std::string_view text, const fs::path& file, cons
     for (const auto& [key, node] : source_table) {
       const std::string name{key.str()};
 
-      if (name != "name" && name != "run" && name != "scan" && name != "timeout") {
-        config_error(file, where + ": unknown key \"" + name + "\" (allowed: name, run, scan, timeout).");
+      if (name != "name" && name != "run" && name != "scan" && name != "timeout" && name != "literal") {
+        config_error(file, where + ": unknown key \"" + name + "\" (allowed: name, run, scan, literal, timeout).");
       }
 
       (void)node;
@@ -2164,6 +2293,21 @@ FactsConfig parse_facts_config(std::string_view text, const fs::path& file, cons
           config_error(file, named + ": scan pattern " + json_quote(pattern) + " must be relative to root, without \"..\".");
         }
       }
+    }
+
+    if (const auto* literal = source_table.get("literal")) {
+      const auto value = literal->value<std::string>();
+      static const std::regex field_name{R"(^[A-Za-z_][A-Za-z0-9_.-]*$)"};
+
+      if (run != nullptr) {
+        config_error(file, named + ": literal applies to scan sources only (an extractor prints its own fields).");
+      }
+
+      if (!value || !std::regex_match(*value, field_name) || *value == "id" || value->starts_with("_")) {
+        config_error(file, named + ": literal must be a field name ([A-Za-z_][A-Za-z0-9_.-]*, not id, not starting with _), such as \"default\".");
+      }
+
+      source.literal = *value;
     }
 
     if (const auto* timeout = source_table.get("timeout")) {
@@ -2292,7 +2436,7 @@ std::vector<Fact> parse_extractor_output(const std::string& source, std::string_
   return facts;
 }
 
-std::vector<Fact> scan_fact_markers(const std::string& source, const std::string& display, std::string_view text) {
+std::vector<Fact> scan_fact_markers(const std::string& source, const std::string& display, std::string_view text, const std::string& literal_field) {
   std::vector<Fact> facts;
   std::size_t start = 0;
   std::size_t number = 0;
@@ -2420,7 +2564,7 @@ std::vector<Fact> scan_fact_markers(const std::string& source, const std::string
           value = typed_value(line.substr(value_start, at - value_start));
         }
 
-        if (key == "value") {
+        if (key == literal_field) {
           explicit_value = true;
         }
 
@@ -2453,11 +2597,11 @@ std::vector<Fact> scan_fact_markers(const std::string& source, const std::string
               unquoted += raw[index];
             }
 
-            fact.fields["value"] = unquoted;
+            fact.fields[literal_field] = unquoted;
           } else if (raw == "true" || raw == "false") {
-            fact.fields["value"] = raw == "true";
+            fact.fields[literal_field] = raw == "true";
           } else {
-            fact.fields["value"] = ordered_json::parse(raw.front() == '+' ? raw.substr(1) : raw);
+            fact.fields[literal_field] = ordered_json::parse(raw.front() == '+' ? raw.substr(1) : raw);
           }
         }
       }
