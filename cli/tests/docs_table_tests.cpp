@@ -378,6 +378,60 @@ TEST_CASE("comparable values of inline Markdown") {
   CHECK(markdown::decode_directive_attribute_value("a\\\"b &amp; c", '"') == "a\"b & c");
 }
 
+TEST_CASE("block structure beyond the vectors") {
+  const auto& spec = docs::builtin_directive_spec();
+  const auto tables = [&](std::string_view markdown_text) { return docs::extract_docs_tables(markdown_text, spec).tables; };
+
+  // A fence inside an entry body hides its markers; the entry keeps its rows.
+  {
+    const auto found = tables(":::docs-table{from=\"cli:x\"}\n:::entry[a]\nA.\n\n```md\n:::\n:::entry[b]\n```\n:::\n:::entry[c]\nC.\n:::\n:::\n");
+    REQUIRE(found.size() == 1);
+    REQUIRE(found[0].entries.size() == 2);
+    CHECK(found[0].entries[0].name == "a");
+    CHECK(found[0].entries[1].name == "c");
+  }
+
+  // Frontmatter is skipped; lines are the file's own.
+  {
+    const auto found = tables("---\ntitle: T\n---\n\n::docs-table{kind=\"env\"}\n| A | B |\n| - | - |\n| `X` | y |\n");
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].place->line == 5);
+    CHECK(found[0].entries[0].place->line == 8);
+  }
+
+  // An HTML block swallows the lines up to a blank line.
+  CHECK(tables("<div>\n::docs-table\n| A | B |\n| - | - |\n| a | b |\n</div>\n").empty());
+
+  // A heading underline turns the marker paragraph into a heading.
+  CHECK(tables("::docs-table\n---\n\n| A | B |\n| - | - |\n| a | b |\n").empty());
+
+  // Indented code is not a marker; a blockquote holds its markers.
+  CHECK(tables("    ::docs-table\n| A | B |\n| - | - |\n| a | b |\n").empty());
+  CHECK(tables("> ::docs-table\n> | A | B |\n> | - | - |\n> | a | b |\n").empty());
+
+  // Cells: escaped pipes, a trailing cell without its pipe, fewer cells than headers.
+  {
+    const auto found = tables("::docs-table\n| A | B | C |\n| - | - | - |\n| a | `x\\|y` | z\n| b |\n");
+    REQUIRE(found.size() == 1);
+    REQUIRE(found[0].entries.size() == 2);
+    CHECK(docs::find_field(found[0].entries[0].fields, "b")->text == "x|y");
+    CHECK(docs::find_field(found[0].entries[0].fields, "c")->text == "z");
+    CHECK(docs::find_field(found[0].entries[1].fields, "c")->raw.empty());
+  }
+
+  // The unbound marker: no explicit, no implicit id, no duplicate-key.
+  {
+    const auto extraction = docs::extract_docs_tables("::docs-table{from=\"cli:x\"}\n| A | fact |\n| - | - |\n| `set <a>` | - |\n| `set <b>` | |\n", spec);
+    REQUIRE(extraction.tables.size() == 1);
+    const auto& rows = extraction.tables[0].entries;
+    CHECK(rows[0].unbound);
+    CHECK_FALSE(rows[0].fact);
+    CHECK_FALSE(docs::implicit_fact_id(extraction.tables[0], rows[0]));
+    CHECK(*docs::implicit_fact_id(extraction.tables[0], rows[1]) == "cli:x set");
+    CHECK(extraction.diagnostics.empty());
+  }
+}
+
 TEST_CASE("directive attribute lines") {
   const auto parsed = docs::parse_directive_line(":::entry[set <remote>]{#id .x type=\"a|b\" required kind='option'}");
   REQUIRE(parsed);
