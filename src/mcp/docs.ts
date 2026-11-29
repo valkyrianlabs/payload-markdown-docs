@@ -5,6 +5,8 @@ import type { DocsCollectionInfo } from './collections.js'
 
 import { computeDocsFieldsHash } from '../payload/docsData.js'
 import { getDocsRecordLifecycleStatus, notArchivedWhere } from '../payload/visibility.js'
+import { scoreReferenceEntry } from '../references/match.js'
+import { type DocsOutlineEntry, parseDocsOutline } from '../references/outline.js'
 import { getRelationshipId, isRecord } from '../shared/records.js'
 import { sha256Hex } from '../sync/hash.js'
 import { assertDocsAgentAccess } from './access.js'
@@ -170,15 +172,129 @@ export type FindDocsOptions = {
   /** Exact source path in the docs package, for example `getting-started/install.md`. */
   sourcePath?: string
   status?: 'draft' | 'published'
+  /**
+   * Look up reference entries (docs-table rows, `:::entry` blocks) instead of docs: matched
+   * like `:ref` (`orbit prune --mode`, `prune --mode`, a key or fact id), then by name or key
+   * containing the text (case-insensitive). Other filters narrow the docs searched.
+   */
+  symbol?: string
 } & BaseOptions
+
+/** A reference entry docsFind found (`symbol`). */
+export type DocsSymbolMatch = {
+  caption?: string
+  deprecated?: string
+  doc: { docsSet?: string; id: number | string; route?: string; sourcePath?: string; title?: string }
+  /** The entry's element id on the page. */
+  id: string
+  key: string
+  kind: string
+  /** `reference`: names the entry as `:ref` would; `contains`: the name or key contains the text. */
+  match: 'contains' | 'reference'
+  name: string
+  path: string[]
+  since?: string
+  summary?: string
+  /** `route#id`. */
+  url?: string
+}
 
 /**
  * Finds generated docs records (latest drafts) with their sync state and the admin-owned
  * fields agents may change.
  */
+const SYMBOL_DOC_SELECT = {
+  _status: true,
+  docsSet: true,
+  outline: true,
+  route: true,
+  sourcePath: true,
+  sync: true,
+  title: true,
+} as const
+
+const findSymbols = ({
+  docs,
+  limit,
+  page,
+  symbol,
+}: {
+  docs: Doc[]
+  limit: number
+  page: number
+  symbol: string
+}): { hasNextPage: boolean; symbols: DocsSymbolMatch[]; totalSymbols: number } => {
+  const wanted = symbol.trim()
+  const lower = wanted.toLowerCase()
+  const scored: Array<{ match: DocsSymbolMatch; order: number; score: number }> = []
+  let order = 0
+
+  for (const doc of docs) {
+    const outline = parseDocsOutline(doc.outline)
+
+    for (const entry of outline?.entries ?? []) {
+      order++
+
+      const reference = scoreReferenceEntry(wanted, entry)
+      const qualified = [entry.table?.caption, ...entry.path].filter(Boolean).join(' ').toLowerCase()
+      const contains =
+        reference === undefined &&
+        [entry.name, entry.key, entry.fact ?? '', qualified].some((value) => value.toLowerCase().includes(lower))
+
+      if (reference === undefined && !contains) {
+        continue
+      }
+
+      scored.push({
+        match: toSymbolMatch(doc, entry, reference === undefined ? 'contains' : 'reference'),
+        order,
+        score: reference ?? 1000,
+      })
+    }
+  }
+
+  scored.sort((first, second) => first.score - second.score || first.order - second.order)
+
+  const start = (page - 1) * limit
+
+  return {
+    hasNextPage: scored.length > start + limit,
+    symbols: scored.slice(start, start + limit).map(({ match }) => match),
+    totalSymbols: scored.length,
+  }
+}
+
+const toSymbolMatch = (doc: Doc, entry: DocsOutlineEntry, match: DocsSymbolMatch['match']): DocsSymbolMatch => ({
+  ...(entry.table?.caption ? { caption: entry.table.caption } : {}),
+  ...(entry.deprecated ? { deprecated: entry.deprecated } : {}),
+  id: entry.id,
+  name: entry.name,
+  doc: {
+    id: doc.id as number | string,
+    ...(getRelationshipId(doc.docsSet) ? { docsSet: getRelationshipId(doc.docsSet) } : {}),
+    ...(text(doc.route) ? { route: text(doc.route) } : {}),
+    ...(text(doc.sourcePath) ? { sourcePath: text(doc.sourcePath) } : {}),
+    ...(text(doc.title) ? { title: text(doc.title) } : {}),
+  },
+  key: entry.key,
+  kind: entry.kind,
+  match,
+  path: entry.path,
+  ...(entry.since ? { since: entry.since } : {}),
+  ...(entry.summary ? { summary: entry.summary } : {}),
+  ...(text(doc.route) ? { url: `${text(doc.route)}#${entry.id}` } : {}),
+})
+
 export const findDocs = async (
   options: FindDocsOptions,
-): Promise<{ docs: DocsRecordSummary[]; hasNextPage: boolean; totalDocs: number }> => {
+): Promise<{
+  docs: DocsRecordSummary[]
+  hasNextPage: boolean
+  /** With `symbol`: the matching reference entries, best first. */
+  symbols?: DocsSymbolMatch[]
+  totalDocs: number
+  totalSymbols?: number
+}> => {
   const { access = 'user', req } = options
   const collection = requireDocsCollection(req, 'docs')
 
@@ -226,6 +342,34 @@ export const findDocs = async (
         { sourcePath: { equals: options.search } },
       ],
     })
+  }
+
+  if (options.symbol?.trim()) {
+    const all = await localApi(req.payload).find({
+      collection: collection.slug,
+      depth: 0,
+      draft: collection.drafts,
+      overrideAccess: false,
+      pagination: false,
+      req,
+      select: SYMBOL_DOC_SELECT,
+      sort: 'route',
+      where: combineWhere(clauses),
+    })
+    const found = findSymbols({
+      docs: all.docs,
+      limit: clampLimit(options.limit, 10, 50),
+      page: clampLimit(options.page, 1, 10_000),
+      symbol: options.symbol,
+    })
+
+    return {
+      docs: [],
+      hasNextPage: found.hasNextPage,
+      symbols: found.symbols,
+      totalDocs: all.docs.length,
+      totalSymbols: found.totalSymbols,
+    }
   }
 
   const result = await localApi(req.payload).find({

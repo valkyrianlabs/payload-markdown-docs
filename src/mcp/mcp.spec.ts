@@ -245,6 +245,66 @@ describe('tool handlers', () => {
     expect(result.json.message).toContain('private key')
   })
 
+  it('looks up reference entries with docsFind symbol', async () => {
+    const entries = [
+      {
+        id: 'orbit-prune-mode',
+        name: '--mode',
+        depth: 0,
+        key: '--mode',
+        kind: 'option',
+        path: ['--mode'],
+        since: '1.5',
+        summary: 'How to prune.',
+        table: { caption: 'orbit prune', entry: 'option', kind: 'options' },
+      },
+      { id: 'orbit-prune-keep', name: '--keep', depth: 0, key: '--keep', kind: 'option', path: ['--keep'], table: { caption: 'orbit prune', kind: 'options' } },
+    ]
+    const find = vi.fn(() =>
+      Promise.resolve({
+        docs: [
+          { id: 1, docsSet: 3, outline: { entries, headings: [], version: 1 }, route: '/docs/cli', sourcePath: 'cli.md', title: 'CLI' },
+          { id: 2, outline: null, route: '/docs/guide', sourcePath: 'guide.md', title: 'Guide' },
+        ],
+      }),
+    )
+    const req = {
+      context: { [PAYLOAD_MARKDOWN_DOCS_MCP_CONTEXT_KEY]: { permissions: { docs: { find: true } } } },
+      payload: { config, find },
+      user: { id: 1, collection: 'users' },
+    }
+
+    const reference = await call('docsFind', { symbol: 'prune --mode' }, req)
+
+    expect(reference.json).toEqual({
+      docs: [],
+      hasNextPage: false,
+      symbols: [
+        {
+          id: 'orbit-prune-mode',
+          name: '--mode',
+          caption: 'orbit prune',
+          doc: { id: 1, docsSet: '3', route: '/docs/cli', sourcePath: 'cli.md', title: 'CLI' },
+          key: '--mode',
+          kind: 'option',
+          match: 'reference',
+          path: ['--mode'],
+          since: '1.5',
+          summary: 'How to prune.',
+          url: '/docs/cli#orbit-prune-mode',
+        },
+      ],
+      totalDocs: 2,
+      totalSymbols: 1,
+    })
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ pagination: false, select: expect.objectContaining({ outline: true }) }))
+
+    // Not a reference: the name or key containing the text, case-insensitively.
+    const contains = await call('docsFind', { symbol: 'KEE' }, req)
+
+    expect(contains.json.symbols).toEqual([expect.objectContaining({ id: 'orbit-prune-keep', match: 'contains' })])
+  })
+
   it('serves a guide that lists Git-owned and editable fields', async () => {
     const guide = getDocsGuide({ req: userReq() })
 

@@ -84,7 +84,7 @@ export const getDocsGuide = ({ access = 'user', req }: DocsGuideOptions): string
     '',
     '## Workflow',
     '',
-    '1. `docsStructure` for the docs sets and groups; `docsFind` for docs (by docs set, route, source path or title).',
+    '1. `docsStructure` for the docs sets and groups; `docsFind` for docs (by docs set, route, source path or title), or with `symbol` for a reference entry (an option, command or config key documented in a docs-table or `:::entry`) and the URL of its row.',
     '2. Before a write, read the record and pass its `updatedAt` as `ifUpdatedAt`.',
     '3. Writes to draft-enabled collections save a draft. Publish (`publish: true` or `docsPublish`) only when the user asked to.',
     '4. Report what changed with the `adminUrl`.',
