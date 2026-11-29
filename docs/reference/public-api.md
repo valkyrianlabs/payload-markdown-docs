@@ -60,6 +60,15 @@ Use `getPayloadMarkdownDocsRoutePath` to normalize route input from a string,
 fallback Pages collection. `resolvePayloadMarkdownDocsRoute` supports `path` for
 new integrations; the older `slug` option remains available for compatibility.
 
+Reference page chrome and cross-page references (see
+[Route Adapter](/frontend/route-adapter#reference-pages)): `getPayloadMarkdownDocsBreadcrumbs`,
+`getPayloadMarkdownDocsPagination`, `getPayloadMarkdownDocsRail`,
+`flattenPayloadMarkdownDocsSidebar`, the components `PayloadMarkdownDocsBreadcrumbs`,
+`PayloadMarkdownDocsPagination` and `PayloadMarkdownDocsRail`, and
+`createPayloadMarkdownDocsRefResolver`, `expandPayloadMarkdownDocsSetIndexes` and
+`loadPayloadMarkdownDocsReferences`, with the types `PayloadMarkdownDocsOutline`,
+`PayloadMarkdownDocsReferences` and `PayloadMarkdownDocsRailOptions`.
+
 Use the nav/header builders for frontend navigation data. The nav query is
 cached under `PAYLOAD_MARKDOWN_DOCS_NAV_CACHE_TAG`; see
 [Docs Navbar](/frontend/navbar#caching).
@@ -96,6 +105,10 @@ import { prepareDocsSyncMigration } from 'payload-markdown-docs/migrations'
 ```
 
 See [Upgrading to 1.1](/reference/upgrade-1-1) for when to call it.
+
+`docsSyncDiagnosticsMigrationSql()` and `docsOutlineMigrationSql()` return the Postgres
+statements of the 1.4 and 1.5 schema changes, for hand-written migrations
+([Upgrading to 1.4](/reference/upgrade-1-4), [Upgrading to 1.5](/reference/upgrade-1-5)).
 
 `repairDocsRoutes` rewrites generated docs routes that went stale after a docs
 set or docs group route change; see

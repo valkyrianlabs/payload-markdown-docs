@@ -11,7 +11,48 @@ Parallel changes: add a file per change to .release/notes.d/ (and .release/chang
 instead of editing this file; `vlr prepare` appends them below this body. The title here
 is still required; the body may then be empty.
 -->
-# Source-backed reference tables with `pmdocs facts`
+# Reference docs: cross-page references, set indexes, reference page chrome and `pmdocs facts`
+
+**Database migration required when upgrading from 1.4:** one additive JSON column, `outline`, on
+the docs collection (and `version_outline` on its versions table when docs drafts are on). Run
+`pnpm payload migrate:create` and `pnpm payload migrate`, or apply the statements the package
+ships as `docsOutlineMigrationSql()` in `payload-markdown-docs/migrations`. See
+[Upgrading to 1.5](https://docs.valkyrianlabs.com/plugins/payload-markdown-docs/reference/upgrade-1-5).
+Upgrading from 1.3 needs the 1.4 migration as well (below).
+
+## Reference entries across the docs site
+
+payload-markdown 1.9.2's reference entries (`docs-table` rows and `:::entry` blocks), `:ref` and
+`:::index` now work across pages:
+
+- `:ref[orbit prune --keep]` resolves to an entry on another page of the docs set, then of the
+  site's other docs sets, with payload-markdown's matching rules. Docs pages link it to the row.
+- `:::index{kind="option" scope="set"}` lists the entries of every page of the docs set, grouped
+  by page and table, with the page index's filters.
+- **A `:ref` that resolves nowhere is reported at sync** (payload-markdown's `unresolved-ref`, a
+  warning like a broken link), and **fails a strict sync**: nothing is written.
+- Every sync stores the headings and entries of the pages it renders (the page outline). After
+  upgrading, run `pmdocs push --full-check` once so every page has one.
+- `llms-full.txt` turns `:ref` into links and `:::index` into the lists it shows, and ends with a
+  `Reference Index` of every entry with its URL.
+- The MCP tool `docsFind` takes `symbol` to look up an entry (name, kind, summary, version notes)
+  and the URL of its row.
+
+See [Cross-Page References](https://docs.valkyrianlabs.com/plugins/payload-markdown-docs/workflow/references).
+
+## Reference page chrome
+
+`PayloadMarkdownDocsPage` now shows breadcrumbs above the page, previous and next links below it,
+and on wide screens an "On this page" rail with the page's headings and reference entries.
+Opening a link to a collapsed reference-table row reveals it (payload-markdown's client). Each
+part can be turned off (`renderBreadcrumbs`, `renderPagination`, `renderRail`) or rendered in your
+own layout from the new `/next` helpers and components. See
+[Route Adapter](https://docs.valkyrianlabs.com/plugins/payload-markdown-docs/frontend/route-adapter#reference-pages).
+
+The development dependency moves to payload-markdown 1.9.2. The peer range stays
+`^1.8.1`: with an older payload-markdown, outlines have headings only and references stay text.
+
+## Source-backed reference tables with `pmdocs facts`
 
 `pmdocs facts` keeps hand-written reference tables in step with the code. You write the table where
 it belongs in your docs; a binding ties its rows to **facts** that your own extractor (or a simple

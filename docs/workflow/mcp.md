@@ -111,7 +111,7 @@ from versions that are exact Git snapshots.
 | --- | --- |
 | `docsGuide` | Start here: collections, Git-owned and editable fields, drafts, and what this key may do. |
 | `docsStructure` | Docs groups and docs sets with routing, SEO, publishing security, last sync status and doc counts. |
-| `docsFind` | Finds docs by docs set, route, source path or title, with sync drift and editable fields. |
+| `docsFind` | Finds docs by docs set, route, source path or title, with sync drift and editable fields; with `symbol`, finds reference entries. |
 | `docsUpdate` | Changes admin-owned fields of one doc. Saves a draft unless `publish: true`. |
 | `docsPublish` | Publishes the latest draft, or unpublishes, a doc or docs set. |
 | `docsVersions` | Lists versions (with `gitSnapshot`) or inspects one version and the fields it changes. |
@@ -128,6 +128,17 @@ commands.
 
 Write tools take `ifUpdatedAt` (the `updatedAt` from the last read) and refuse the write
 with `conflict` when the record changed since. `dryRun` validates without saving.
+
+`docsFind` with `symbol` looks up reference entries (docs-table rows and `:::entry` blocks, from
+the outlines the sync stores; see [Cross-Page References](/workflow/references)) instead of docs.
+It matches the way `:ref` does (`orbit prune --mode`, `prune --mode`, a key or a fact id), then
+entries whose name or key contains the text, and returns each with its kind, summary, `since`,
+`deprecated`, `url` (`route#id`) and the doc it is on. `docsSet` and the other filters narrow the
+docs searched; `limit` and `page` page through the matches.
+
+```json
+{ "symbol": "prune --mode", "docsSet": "orbit" }
+```
 
 `docsFind` reports `sync.contentDrift` and `sync.fieldsDrift` for docs edited outside
 Git. The next sync reports a manual-edit conflict for those docs until the edit is

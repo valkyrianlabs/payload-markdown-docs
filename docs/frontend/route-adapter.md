@@ -183,6 +183,52 @@ exported from `payload-markdown-docs/next` for apps that render docs Markdown
 themselves: it rewrites relative and docs-root links to docs routes the way the
 page does.
 
+## Reference Pages
+
+`PayloadMarkdownDocsPage` adds reading aids around the page, built from data the route adapter
+already has:
+
+- **Breadcrumbs** above the page: the docs set, then the sidebar folders above the page.
+- **Previous and next** below the page, in sidebar order.
+- **On this page**, a rail beside the page on wide screens (1280px and up): the page's `##` and
+  `###` headings, then its reference entries (top-level `docs-table` rows and `:::entry` blocks,
+  grouped by table caption; groups with more than 12 entries start collapsed). It reads the page
+  outline the sync stored, or the headings of the page when there is none yet.
+
+Opening a link whose `#fragment` names a collapsed reference-table row (a rail link, a `:ref`
+from another page) expands and scrolls to it: that is payload-markdown's client behaviour,
+already part of every docs page.
+
+The page also resolves `:ref` to entries on other pages and expands `:::index{scope="set"}`
+([Cross-Page References](/workflow/references)). `resolvePayloadMarkdownDocsRoute` loads what
+that needs (`resolved.references`), and only for a page that has a `:ref` or a set index; pass
+`references: false` to it to skip that.
+
+Each part can be turned off, or rendered by your own layout:
+
+```tsx
+<PayloadMarkdownDocsPage
+  resolved={resolved}
+  renderBreadcrumbs={false}
+  renderPagination
+  renderRail={{ entries: false, maxDepth: 2 }}
+/>
+```
+
+| Prop | Default | Does |
+| --- | --- | --- |
+| `renderBreadcrumbs` | `true` | Breadcrumbs above the page. |
+| `renderPagination` | `true` | Previous and next links below the page. |
+| `renderRail` | `true` | The rail; `{ entries, minDepth, maxDepth }` changes what it lists (defaults `true`, `2`, `3`). |
+| `references` | `true` | Resolve `:ref` across pages and expand set indexes. A `resolve.ref` in `rendererProps` is asked for targets pmdocs does not resolve. |
+
+For a custom layout, the same parts are exported from `payload-markdown-docs/next`: the data
+helpers `getPayloadMarkdownDocsBreadcrumbs(resolved)`, `getPayloadMarkdownDocsPagination(resolved)`
+and `getPayloadMarkdownDocsRail(resolved.doc.outline, options)`, and the components
+`PayloadMarkdownDocsBreadcrumbs`, `PayloadMarkdownDocsPagination` and `PayloadMarkdownDocsRail`.
+`createPayloadMarkdownDocsRefResolver(resolved)` and `expandPayloadMarkdownDocsSetIndexes(resolved, markdown)`
+give a page that renders Markdown itself the same references.
+
 ## Caching
 
 Production App Router pages can otherwise cache generated docs output. The sync
