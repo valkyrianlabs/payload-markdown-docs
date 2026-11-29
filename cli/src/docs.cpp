@@ -3012,6 +3012,22 @@ CommandResult run_keygen_command(const KeygenOptions& options) {
   }
 }
 
+std::vector<DocsMarkdownPage> read_docs_markdown_pages(const std::filesystem::path& docs_root, std::vector<std::string>& problems) {
+  std::vector<Issue> issues;
+  std::vector<Issue> warnings;
+  std::vector<DocsMarkdownPage> pages;
+
+  for (auto& file : walk_docs_files(docs_root, false, issues, warnings)) {
+    pages.push_back({std::move(file.content), std::move(file.path)});
+  }
+
+  for (const auto& item : issues) {
+    problems.push_back((item.path ? *item.path + ": " : std::string{}) + item.message);
+  }
+
+  return pages;
+}
+
 CommandResult run_validate_command(const DocsCommandOptions& options) {
   return validate_or_manifest(options, false);
 }

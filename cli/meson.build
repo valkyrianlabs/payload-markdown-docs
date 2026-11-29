@@ -71,9 +71,27 @@ pmdocs_deps = [
   tomlplusplus_dep,
 ]
 
+# The vendored payload-markdown directive spec, embedded so `pmdocs facts`
+# reads docs tables with the kinds and grammar it was tested against.
+pmdocs_pm_contract_dir = meson.project_source_root() / 'contracts' / 'payload-markdown'
+# The Python Meson itself runs on, so no separate python3 is needed to build.
+pmdocs_python = import('python').find_installation()
+pmdocs_directive_spec_h = custom_target(
+  'directive_spec_data.hpp',
+  input: files('..' / 'contracts' / 'payload-markdown' / 'directive-spec.json'),
+  output: 'directive_spec_data.hpp',
+  command: [pmdocs_python, files('tools/embed_resource.py'), '@INPUT@', '@OUTPUT@', 'kDirectiveSpecJson'],
+)
+
 pmdocs_sources = files(
   'src/cli.cpp',
+  'src/directive_spec.cpp',
   'src/docs.cpp',
+  'src/docs_blocks.cpp',
+  'src/docs_table.cpp',
+  'src/facts.cpp',
+  'src/inline_directives.cpp',
+  'src/markdown_inline.cpp',
   'src/sync_contract.cpp',
 )
 
@@ -81,6 +99,7 @@ pmdocs_lib = static_library(
   'pmdocs_core',
   pmdocs_sources,
   pmdocs_config_h,
+  pmdocs_directive_spec_h,
   dependencies: pmdocs_deps,
   include_directories: pmdocs_include_dirs,
 )
@@ -115,6 +134,28 @@ pmdocs_contract_test_exe = executable(
   link_with: pmdocs_lib,
 )
 
+pmdocs_docs_table_test_exe = executable(
+  'pmdocs_docs_table_tests',
+  files('tests/docs_table_tests.cpp'),
+  dependencies: [
+    doctest_dep,
+    nlohmann_json_dep,
+  ],
+  include_directories: pmdocs_include_dirs,
+  link_with: pmdocs_lib,
+)
+
+pmdocs_facts_test_exe = executable(
+  'pmdocs_facts_tests',
+  files('tests/facts_tests.cpp'),
+  dependencies: [
+    doctest_dep,
+    nlohmann_json_dep,
+  ],
+  include_directories: pmdocs_include_dirs,
+  link_with: pmdocs_lib,
+)
+
 pmdocs_contract_vectors_dir = meson.project_source_root() / 'contracts' / 'vectors'
 pmdocs_contract_test_env = environment()
 pmdocs_contract_test_env.set('PMDOCS_CONTRACT_VECTORS_DIR', pmdocs_contract_vectors_dir)
@@ -139,6 +180,17 @@ test('pmdocs validate project fixture', pmdocs_exe, args: ['validate', pmdocs_pr
 test('pmdocs manifest project fixture', pmdocs_exe, args: ['manifest', pmdocs_project_fixture, '--source', 'payload-markdown-docs', '--no-skills'])
 test('pmdocs unit tests', pmdocs_test_exe)
 test('pmdocs contract vectors', pmdocs_contract_test_exe, env: pmdocs_contract_test_env)
+
+pmdocs_docs_table_test_env = environment()
+pmdocs_docs_table_test_env.set('PMDOCS_PM_CONTRACT_DIR', pmdocs_pm_contract_dir)
+pmdocs_facts_fixture_docs = meson.project_source_root() / 'dev' / 'docs-fixtures' / 'facts' / 'docs'
+test('pmdocs facts check fixture', pmdocs_exe, args: ['facts', 'check', '--docs', pmdocs_facts_fixture_docs])
+test('pmdocs facts ls fixture', pmdocs_exe, args: ['facts', 'ls', 'cli:', '--docs', pmdocs_facts_fixture_docs])
+test('pmdocs facts export fixture', pmdocs_exe, args: ['facts', 'export', '--docs', pmdocs_facts_fixture_docs])
+test('pmdocs facts fill dry-run fixture', pmdocs_exe, args: ['facts', 'fill', '--dry-run', '--docs', pmdocs_facts_fixture_docs])
+test('pmdocs facts unused fixture', pmdocs_exe, args: ['facts', 'unused', '--docs', pmdocs_facts_fixture_docs])
+test('pmdocs facts unit tests', pmdocs_facts_test_exe)
+test('pmdocs docs-table vectors', pmdocs_docs_table_test_exe, env: pmdocs_docs_table_test_env)
 
 summary(
   {

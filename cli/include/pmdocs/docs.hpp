@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace pmdocs {
 
@@ -104,6 +105,19 @@ SignedDocsRequest sign_docs_sync_request(
   const std::string& private_key,
   const std::string& nonce,
   const std::string& timestamp
+);
+
+// The Markdown pages of a docs root, read with the walk rules of `validate`
+// (ignored directories, symlinks not followed, UTF-8 only), sorted by path.
+// Problems (unreadable files, invalid names) are returned as "path: message".
+struct DocsMarkdownPage {
+  std::string content;
+  std::string path;
+};
+
+std::vector<DocsMarkdownPage> read_docs_markdown_pages(
+  const std::filesystem::path& docs_root,
+  std::vector<std::string>& problems
 );
 
 CommandResult run_keygen_command(const KeygenOptions& options);

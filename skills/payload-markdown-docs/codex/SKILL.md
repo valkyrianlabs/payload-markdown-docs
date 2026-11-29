@@ -110,6 +110,28 @@ when `pmdocs` is not installed.
   features, route helpers, or publishing behavior.
 - Do not describe unsupported features as implemented.
 
+## Source-Backed Reference Tables (`pmdocs facts`)
+
+When a docs set has `{{docsRoot}}/facts.toml`, reference tables are bound to
+facts extracted from the code. Read `reference/facts.md` before writing or
+changing such a table. In short:
+
+1. Find the most authoritative source (a usage registry, an OpenAPI file, a
+   schema, config structs); write `docs/_tools/<name>-facts.*` once and commit
+   it. Use `@fact` markers only for values no registry covers.
+2. `pmdocs facts ls` and `pmdocs facts scaffold <id>` to see what exists; paste
+   the table where it reads best.
+3. Prune rows and write the summaries and prose. Bind what the source knows and
+   write the rest by hand: a row the source does not have gets fact `-`, and a
+   single value in prose is bound with `:fact[value]{id="<source>:<id>"}`.
+4. `pmdocs facts fill`, then `pmdocs facts check`.
+5. When `check` shows the source is wrong or thin, fix the source registry
+   rather than overriding the docs; `keep="row:field"` is the last resort.
+6. Run `pmdocs facts check` in CI after the build.
+
+Every command extracts afresh. Exit `3` means a source failed: fix the source,
+never work around it with saved facts.
+
 ## Project Metadata (`stack.toml`)
 
 `{{docsRoot}}/stack.toml` describes the product the docs are for: an optional
@@ -245,6 +267,7 @@ pmdocs install routes --payload-app "src/app/(payload)"
 - `reference/frontmatter.md`
 - `reference/stack-toml.md`
 - `reference/workflow.md`
+- `reference/facts.md`
 - `reference/sync.md`
 - `reference/routing.md`
 - `reference/admin.md`
@@ -272,7 +295,7 @@ Before finishing:
 3. Confirm `stack.toml` still matches the project's technologies.
 4. Confirm internal links are root-relative and route-aware.
 5. If directives changed, confirm them against the sibling `payload-markdown` skill.
-6. Run validate.
+6. Run validate, and `pmdocs facts check` when the docs set has `facts.toml`.
 7. Run plan when sync behavior matters; with endpoint context, run
    `pmdocs plan --endpoint ... --strict` and fix every diagnostic it prints.
 8. Report validation, plan or diagnostics failures instead of guessing.

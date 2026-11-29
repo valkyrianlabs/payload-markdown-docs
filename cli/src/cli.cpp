@@ -1,5 +1,6 @@
 #include "pmdocs/cli.hpp"
 #include "pmdocs/docs.hpp"
+#include "pmdocs/facts.hpp"
 
 #include "pmdocs_config.hpp"
 
@@ -988,6 +989,7 @@ Usage:
   pmdocs plan [docs-root] [options]
   pmdocs push [docs-root] [options]
   pmdocs keygen [options]
+  pmdocs facts <ls|show|scaffold|fill|check|unused|export> [options]
 
 Commands:
   doctor          Show native CLI diagnostics.
@@ -1001,6 +1003,7 @@ Commands:
   plan            Build a sync plan against optional existing docs records.
   push            Sign and upload a docs package manifest to a Payload sync endpoint.
   keygen          Generate Ed25519 keys for signed sync.
+  facts           Check and fill source-backed reference tables (docs/facts.toml).
 )";
 }
 
@@ -1957,6 +1960,10 @@ CommandResult run(std::vector<std::string_view> args) {
     keygen_requested = true;
   });
 
+  facts::FactsCommandOptions facts_options;
+  bool facts_requested = false;
+  facts::add_facts_commands(app, facts_options, facts_requested);
+
   auto parse_args = to_argv_buffer(args);
 
   try {
@@ -1994,6 +2001,10 @@ CommandResult run(std::vector<std::string_view> args) {
 
     if (args.size() >= 2 && args[0] == "keygen") {
       return make_stdout(keygen_help_text());
+    }
+
+    if (args.size() >= 2 && args[0] == "facts") {
+      return make_stdout(facts::facts_help_text(args.size() >= 3 && !args[1].starts_with("-") ? args[1] : std::string_view{}));
     }
 
     if (args.size() >= 2 && args[0] == "push") {
@@ -2169,6 +2180,14 @@ CommandResult run(std::vector<std::string_view> args) {
 
   if (doctor_requested) {
     return doctor_result();
+  }
+
+  if (facts_requested) {
+    return facts::run_facts_command(facts_options);
+  }
+
+  if (args[0] == "facts") {
+    return make_stdout(facts::facts_help_text({}));
   }
 
   if (install_routes_requested) {

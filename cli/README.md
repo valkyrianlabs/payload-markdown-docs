@@ -23,6 +23,15 @@ TS/C++ protocol vectors in `../contracts/vectors/` against
 `src/sync_contract.cpp` and change it only together with `src/sync/*` and the
 vectors.
 
+`meson test` also runs `pmdocs docs-table vectors`: payload-markdown's
+`docs-table-vectors.json` (vendored with its `directive-spec.json` in
+`../contracts/payload-markdown/`, refreshed by
+`node ../scripts/sync-payload-markdown-contract.mjs`) against the native
+docs-table reader (`src/markdown_inline.cpp`, `src/docs_blocks.cpp`,
+`src/docs_table.cpp`). The directive spec is embedded in the binary at build
+time (`tools/embed_resource.py`). `pmdocs facts unit tests` and the
+`dev/docs-fixtures/facts` fixture tests cover `pmdocs facts` (`src/facts.cpp`).
+
 ## Install smoke check
 
 Use `--destdir` to verify Meson install rules without writing to system paths:
@@ -50,6 +59,7 @@ The native CLI currently supports:
 - `pmdocs plan`
 - `pmdocs keygen`
 - `pmdocs push`
+- `pmdocs facts` (`ls`, `show`, `scaffold`, `fill`, `check`, `unused`, `export`)
 
 The native remote workflow uses direct `libcurl`, OpenSSL 3 EVP APIs,
 `nlohmann_json`, `CLI11`, `toml++` (reading `docs/stack.toml`; Debian/Ubuntu

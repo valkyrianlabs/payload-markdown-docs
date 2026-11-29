@@ -1,0 +1,14 @@
+# Fact sources of the pmdocs facts fixture (see docs/workflow/facts.md).
+# root defaults to the parent of the docs directory; written out here.
+root = ".."
+
+[[source]]
+name = "cli"
+run = ["sh", "tools/cli-facts.sh"]
+timeout = 30
+
+[[source]]
+name = "config"
+scan = ["src/*.hpp"]
+# The literal a marked line assigns is the setting's default.
+literal = "default"
