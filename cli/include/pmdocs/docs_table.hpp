@@ -187,13 +187,37 @@ struct StandaloneEntryModel {
   std::shared_ptr<const DocsSourceEntry> entry;
 };
 
+// A `:fact[value]{id="…" field="…"}` anywhere in a document (prose,
+// headings, lists, blockquotes, table cells).
+struct InlineFact {
+  // Absent when the binding is invalid.
+  std::optional<std::string> id;
+  std::string field = "value";
+  // The label's comparable value (as a cell's), and the directive as written.
+  std::string value;
+  std::string raw;
+  bool blank = false;
+  // The `:`: line and byte column.
+  std::size_t line = 0;
+  std::size_t column = 0;
+  // Document offsets of the label (between the brackets); fill writes there.
+  std::size_t label_begin = 0;
+  std::size_t label_end = 0;
+  bool label_is_code = false;
+  bool in_table_cell = false;
+};
+
 struct DocsExtraction {
   // docs-table blocks in the order they start in the source.
   std::vector<DocsTableModel> tables;
   // :::entry blocks outside any docs-table.
   std::vector<StandaloneEntryModel> entries;
+  // Every :fact, in source order.
+  std::vector<InlineFact> inline_facts;
   // Every docs model diagnostic (tables and standalone entries) plus the
-  // leaf form's docs-table-no-table, in source order.
+  // inline directive diagnostics (invalid-binding, blank-fact,
+  // malformed-inline-directive, unknown-inline-attribute, empty-inline-label),
+  // in source order (the leaf form's docs-table-no-table is not reported).
   std::vector<DocsReport> diagnostics;
 };
 

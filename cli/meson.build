@@ -90,6 +90,7 @@ pmdocs_sources = files(
   'src/docs_blocks.cpp',
   'src/docs_table.cpp',
   'src/facts.cpp',
+  'src/inline_directives.cpp',
   'src/markdown_inline.cpp',
   'src/sync_contract.cpp',
 )

@@ -61,6 +61,9 @@ const std::map<std::string, std::string> kExclusions = {};
 // compared too (the leaf form's docs-table-no-table and the renderer-only
 // codes such as nested-directive-marker are not docs-model output).
 const std::set<std::string> kBindingCodes = {"invalid-binding", "duplicate-key"};
+const std::set<std::string> kInlineCodes = {
+  "blank-fact", "malformed-inline-directive", "unknown-inline-attribute", "empty-inline-label",
+};
 const std::set<std::string> kModelCodes = {
   "docs-table-multiple-tables", "duplicate-entry", "entry-field-conflict", "unknown-kind", "unknown-column",
   "entry-outside-table-with-children", "docs-table-too-deep", "entry-unmatched", "invalid-id", "entry-attribute-typo",
@@ -132,6 +135,10 @@ json describe_table(const docs::DocsTableModel& model) {
 
       if (entry.fact) {
         fact["id"] = *entry.fact;
+      }
+
+      if (entry.unbound) {
+        fact["unbound"] = true;
       }
 
       row["fact"] = fact;
@@ -249,6 +256,22 @@ std::vector<std::string> run_vector(const ordered_json& vector) {
 
   compare(json::parse(vector["tables"].dump()), actual, "tables", problems);
 
+  json inline_facts = json::array();
+
+  for (const auto& fact : extraction.inline_facts) {
+    json item = {
+      {"blank", fact.blank}, {"column", fact.column}, {"field", fact.field}, {"line", fact.line}, {"raw", fact.raw}, {"value", fact.value},
+    };
+
+    if (fact.id) {
+      item["id"] = *fact.id;
+    }
+
+    inline_facts.push_back(item);
+  }
+
+  compare(vector.contains("inlineFacts") ? json::parse(vector["inlineFacts"].dump()) : json::array(), inline_facts, "inlineFacts", problems);
+
   json actual_diagnostics = json::array();
 
   for (const auto& report : extraction.diagnostics) {
@@ -261,13 +284,13 @@ std::vector<std::string> run_vector(const ordered_json& vector) {
     actual_diagnostics.push_back(item);
   }
 
-  for (const auto* codes : {&kBindingCodes, &kModelCodes}) {
+  for (const auto* codes : {&kBindingCodes, &kModelCodes, &kInlineCodes}) {
     const auto expected = diagnostic_pairs(json::parse(vector["diagnostics"].dump()), *codes);
     const auto got = diagnostic_pairs(actual_diagnostics, *codes);
 
     if (expected != got) {
       std::ostringstream message;
-      message << "diagnostics" << (codes == &kBindingCodes ? " (binding)" : " (model)") << ": expected";
+      message << "diagnostics" << (codes == &kBindingCodes ? " (binding)" : codes == &kInlineCodes ? " (inline)" : " (model)") << ": expected";
 
       for (const auto& [code, line] : expected) {
         message << " " << code << "@" << line;
@@ -289,7 +312,7 @@ std::vector<std::string> run_vector(const ordered_json& vector) {
 TEST_CASE("docs-table vectors match payload-markdown's renderer") {
   const auto vectors = load("docs-table-vectors.json");
   REQUIRE(vectors["format"] == "payload-markdown.docs-table-vectors/v1");
-  REQUIRE(vectors["vectors"].size() >= 42);
+  REQUIRE(vectors["vectors"].size() >= 48);
 
   std::size_t matched = 0;
   std::size_t total = 0;

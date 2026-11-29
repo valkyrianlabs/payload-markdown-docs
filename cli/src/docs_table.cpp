@@ -5,6 +5,7 @@
 #include "pmdocs/docs_table.hpp"
 
 #include "pmdocs/docs_blocks.hpp"
+#include "pmdocs/inline_directives.hpp"
 #include "pmdocs/markdown_inline.hpp"
 
 #include <algorithm>
@@ -1183,7 +1184,9 @@ public:
   DocsSourceCell read_cell(const CellLocation& location, bool name_cell) const {
     DocsSourceCell cell;
     const auto content = source_.text.substr(location.content_begin, location.content_end - location.content_begin);
-    const auto nodes = markdown::parse_inline(content, {.table_cell = true, .definitions = &definitions_});
+    auto nodes = markdown::parse_inline(content, {.table_cell = true, .definitions = &definitions_});
+    // An inline directive in a cell counts as its label's text.
+    transform_inline_directives(nodes, {content, nullptr});
     cell.raw = nodes.empty() ? std::string{} : markdown::js_trim(content);
     cell.text = name_cell ? markdown::name_cell_to_comparable(nodes) : markdown::phrasing_to_comparable(nodes);
     cell.location = location;
@@ -1260,6 +1263,139 @@ public:
 private:
   const SourceText& source_;
   const markdown::ReferenceDefinitions& definitions_;
+};
+
+// Every inline directive of the document (prose, headings, lists,
+// blockquotes, cells): the :fact bindings and the inline diagnostics.
+class InlineCollector {
+public:
+  InlineCollector(const SourceText& root, const markdown::ReferenceDefinitions& definitions, const DirectiveSpec& spec, DocsExtraction& out)
+    : root_{root}, definitions_{definitions}, spec_{spec}, out_{out} {}
+
+  void blocks(const SourceText& current, const std::vector<Block>& blocks) {
+    for (const auto& block : blocks) {
+      switch (block.kind) {
+        case Block::Kind::Paragraph:
+        case Block::Kind::Heading:
+          if (!block.lines.empty()) {
+            paragraph(current, block.lines);
+          }
+          break;
+        case Block::Kind::Table:
+          for (const auto& cell : block.header.cells) {
+            this->cell(current, cell);
+          }
+
+          for (const auto& row : block.rows) {
+            for (const auto& cell : row.cells) {
+              this->cell(current, cell);
+            }
+          }
+          break;
+        case Block::Kind::Container:
+          blocks_of(current, block.children);
+          break;
+        case Block::Kind::List:
+        case Block::Kind::Blockquote:
+          for (const auto& nested : container_documents(current, block)) {
+            const auto nested_blocks = parse_blocks(nested->source, spec_, true);
+            this->blocks(nested->source, nested_blocks);
+          }
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+private:
+  const SourceText& root_;
+  const markdown::ReferenceDefinitions& definitions_;
+  const DirectiveSpec& spec_;
+  DocsExtraction& out_;
+
+  void blocks_of(const SourceText& current, const std::vector<Block>& children) {
+    blocks(current, children);
+  }
+
+  Place place_of(std::size_t offset) const {
+    const auto found = std::upper_bound(root_.line_starts.begin() + 1, root_.line_starts.end(), offset);
+    const auto line = static_cast<std::size_t>(std::distance(root_.line_starts.begin(), found)) - 1;
+    return {line, offset - root_.line_starts[line] + 1};
+  }
+
+  template <typename ToDocument>
+  void record(const InlineScanResult& result, ToDocument to_document, bool in_cell) {
+    for (const auto& item : result.records) {
+      if (!item.fact) {
+        continue;
+      }
+
+      const auto colon = to_document(item.offset);
+      const auto end = to_document(item.end);
+      const auto place = place_of(colon);
+      InlineFact fact;
+      fact.id = item.fact->id;
+      fact.field = item.fact->field;
+      fact.value = item.label_text;
+      fact.raw = std::string{root_.text.substr(colon, end - colon)};
+      fact.blank = item.fact->blank;
+      fact.line = place.line;
+      fact.column = place.column;
+      fact.label_begin = to_document(item.label_begin);
+      fact.label_end = to_document(item.label_end);
+      fact.label_is_code = item.label_is_code;
+      fact.in_table_cell = in_cell;
+      out_.inline_facts.push_back(std::move(fact));
+    }
+
+    for (const auto& report : result.reports) {
+      out_.diagnostics.push_back({report.code, report.message, place_of(to_document(report.offset)), report.info});
+    }
+  }
+
+  void paragraph(const SourceText& current, const std::vector<ParagraphLine>& lines) {
+    std::string text;
+    std::vector<std::size_t> offsets;
+
+    for (const auto& line : lines) {
+      if (!offsets.empty()) {
+        text += '\n';
+      }
+
+      offsets.push_back(text.size());
+      text += line.content;
+    }
+
+    if (text.find(':') == std::string::npos) {
+      return;
+    }
+
+    const auto to_document = [&](std::size_t joined) {
+      const auto found = std::upper_bound(offsets.begin(), offsets.end(), joined);
+      const auto index = static_cast<std::size_t>(std::distance(offsets.begin(), found)) - 1;
+      return document_offset(current, root_.line_starts, lines[index].offset + (joined - offsets[index]));
+    };
+    const auto directive_line = [&](std::size_t joined) {
+      return is_directive_marker_line(root_.lines[place_of(to_document(std::min(joined, text.size()))).line]);
+    };
+
+    auto nodes = markdown::parse_inline(text, {.table_cell = false, .definitions = &definitions_});
+    const auto result = transform_inline_directives(nodes, {text, directive_line});
+    record(result, to_document, false);
+  }
+
+  void cell(const SourceText& current, const CellLocation& location) {
+    const auto content = current.text.substr(location.content_begin, location.content_end - location.content_begin);
+
+    if (content.find(':') == std::string_view::npos) {
+      return;
+    }
+
+    auto nodes = markdown::parse_inline(content, {.table_cell = true, .definitions = &definitions_});
+    const auto result = transform_inline_directives(nodes, {content, nullptr});
+    record(result, [&](std::size_t offset) { return document_offset(current, root_.line_starts, location.content_begin + offset); }, true);
+  }
 };
 
 std::size_t count_entry_children(const Block& node) {
@@ -1411,6 +1547,8 @@ DocsExtraction extract_docs_tables(std::string_view markdown_text, const Directi
   for (const auto& node : tree) {
     collect(node, false, reader, context, out);
   }
+
+  InlineCollector{source, definitions, spec, out}.blocks(source, tree);
 
   for (const auto& table : out.tables) {
     out.diagnostics.insert(out.diagnostics.end(), table.diagnostics.begin(), table.diagnostics.end());

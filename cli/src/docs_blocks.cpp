@@ -925,7 +925,7 @@ struct ContainerContent {
 
 class RootParser {
 public:
-  RootParser(const SourceText& source, const DirectiveSpec& spec) : source_{source}, spec_{spec} {}
+  RootParser(const SourceText& source, const DirectiveSpec& spec, bool nested = false) : source_{source}, spec_{spec}, nested_{nested} {}
 
   std::vector<Block> run() {
     std::vector<Block> blocks;
@@ -985,6 +985,7 @@ public:
         block.kind = Block::Kind::Heading;
         block.heading_depth = depth;
         block.end_line = line;
+        block.lines.push_back(atx_heading_line(line));
         blocks.push_back(std::move(block));
         ++line;
         continue;
@@ -998,6 +999,7 @@ public:
       }
 
       if (is_blockquote_start(text)) {
+        block.kind = Block::Kind::Blockquote;
         block.end_line = consume_blockquote(line);
         line = block.end_line + 1;
         blocks.push_back(std::move(block));
@@ -1012,7 +1014,8 @@ public:
       }
 
       if (list_item_start(text)) {
-        block.end_line = consume_list(line);
+        block.kind = Block::Kind::List;
+        block.end_line = consume_list(line, &block.list_items);
         line = block.end_line + 1;
         blocks.push_back(std::move(block));
         continue;
@@ -1036,9 +1039,10 @@ public:
 private:
   const SourceText& source_;
   const DirectiveSpec& spec_;
+  bool nested_ = false;
 
   bool trapped_marker(std::size_t line) const {
-    return is_container_marker_line(source_.lines[line], spec_);
+    return !nested_ && is_container_marker_line(source_.lines[line], spec_);
   }
 
   std::size_t consume_blockquote(std::size_t line) const {
@@ -1088,9 +1092,10 @@ private:
     return end;
   }
 
-  std::size_t consume_list(std::size_t line) const {
+  std::size_t consume_list(std::size_t line, std::vector<std::pair<std::size_t, std::size_t>>* items) const {
     const auto last = source_.last_line();
     auto item = *list_item_start(source_.lines[line]);
+    items->emplace_back(line, item.content_indent);
     const bool ordered = item.ordered;
     const char marker = item.marker;
     std::size_t item_line = line;
@@ -1147,6 +1152,7 @@ private:
           sibling && sibling->ordered == ordered && sibling->marker == marker && !is_thematic_break(text)) {
         item = *sibling;
         item_line = next;
+        items->emplace_back(next, item.content_indent);
         item_closed = false;
         content = {};
 
@@ -1198,6 +1204,33 @@ private:
     return block;
   }
 
+  // The text of an ATX heading: without its opening and closing # sequences.
+  ParagraphLine atx_heading_line(std::size_t line) const {
+    const auto text = source_.lines[line];
+    std::size_t begin = leading_indent(text).bytes;
+
+    while (begin < text.size() && text[begin] == '#') {
+      ++begin;
+    }
+
+    while (begin < text.size() && is_space_or_tab(text[begin])) {
+      ++begin;
+    }
+
+    auto content = trim_spaces(text.substr(begin));
+    auto closing = content.size();
+
+    while (closing > 0 && content[closing - 1] == '#') {
+      --closing;
+    }
+
+    if (closing < content.size() && (closing == 0 || is_space_or_tab(content[closing - 1]))) {
+      content = trim_spaces(content.substr(0, closing));
+    }
+
+    return {line, source_.line_starts[line] + begin, content};
+  }
+
   ParagraphLine paragraph_line(std::size_t line, bool last) const {
     const auto text = source_.lines[line];
     std::size_t begin = 0;
@@ -1233,6 +1266,11 @@ private:
         block.kind = Block::Kind::Heading;
         block.heading_depth = depth;
         block.end_line = next;
+
+        for (auto current = line; current < next; ++current) {
+          block.lines.push_back(paragraph_line(current, current + 1 == next));
+        }
+
         return block;
       }
 
@@ -2160,6 +2198,85 @@ std::string expand_preset_line(std::string_view text, const DirectiveSpec& spec)
   }
 
   return head + label + " " + preset->attributes + " " + trimmed;
+}
+
+std::vector<Block> parse_blocks(const SourceText& source, const DirectiveSpec& spec, bool nested) {
+  return RootParser{source, spec, nested}.run();
+}
+
+std::size_t document_offset(const SourceText& source, const std::vector<std::size_t>& document_line_starts, std::size_t offset) {
+  if (source.document_line.empty()) {
+    return offset;
+  }
+
+  const auto found = std::upper_bound(source.line_starts.begin() + 1, source.line_starts.end(), offset);
+  const auto line = static_cast<std::size_t>(std::distance(source.line_starts.begin(), found)) - 1;
+  return document_line_starts[source.document_line[line]] + source.document_shift[line] + (offset - source.line_starts[line]);
+}
+
+std::vector<std::unique_ptr<NestedDocument>> container_documents(const SourceText& source, const Block& block) {
+  std::vector<std::unique_ptr<NestedDocument>> documents;
+  const auto make = [&](std::size_t first, std::size_t last, const auto& content_of) {
+    auto document = std::make_unique<NestedDocument>();
+    std::vector<std::size_t> lines;
+    std::vector<std::size_t> shifts;
+
+    for (auto line = first; line <= last; ++line) {
+      const auto text = source.lines[line];
+      const auto content = content_of(line, text);
+      const auto removed = text.size() - content.size();
+
+      if (line != first) {
+        document->text += '\n';
+      }
+
+      document->text += content;
+      lines.push_back(source.document_line.empty() ? line : source.document_line[line]);
+      shifts.push_back((source.document_line.empty() ? 0 : source.document_shift[line]) + removed);
+    }
+
+    document->source = index_source(document->text);
+    document->source.first_line = 1;
+    document->source.document_line = {0};
+    document->source.document_shift = {0};
+    document->source.document_line.insert(document->source.document_line.end(), lines.begin(), lines.end());
+    document->source.document_shift.insert(document->source.document_shift.end(), shifts.begin(), shifts.end());
+    documents.push_back(std::move(document));
+  };
+  const auto lazy = [](std::string_view text) {
+    std::size_t begin = 0;
+
+    while (begin < text.size() && is_space_or_tab(text[begin])) {
+      ++begin;
+    }
+
+    return text.substr(begin);
+  };
+
+  if (block.kind == Block::Kind::Blockquote) {
+    make(block.start_line, block.end_line, [&](std::size_t, std::string_view text) {
+      return is_blockquote_start(text) ? blockquote_content(text) : lazy(text);
+    });
+  } else if (block.kind == Block::Kind::List) {
+    for (std::size_t index = 0; index < block.list_items.size(); ++index) {
+      const auto [first, content_indent] = block.list_items[index];
+      const auto last = index + 1 < block.list_items.size() ? block.list_items[index + 1].first - 1 : block.end_line;
+
+      make(first, last, [&, first = first, content_indent = content_indent](std::size_t line, std::string_view text) {
+        if (line == first) {
+          return list_item_content(text);
+        }
+
+        if (is_blank(text)) {
+          return text.substr(text.size());
+        }
+
+        return leading_indent(text).columns >= content_indent ? remove_indent(text, content_indent) : lazy(text);
+      });
+    }
+  }
+
+  return documents;
 }
 
 std::vector<Block> parse_document(const SourceText& source, const DirectiveSpec& spec, const markdown::ReferenceDefinitions& definitions) {

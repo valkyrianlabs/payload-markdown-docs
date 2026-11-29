@@ -8,25 +8,30 @@
 // the comparable values `pmdocs facts` compares (payload-markdown
 // src/directives/docs/text.ts and src/directives/inlineText.ts).
 //
-// Inline directives (`:fact[…]{…}` and friends) are not read yet; when they
-// are, they become a node kind of their own whose text is its label's text
-// (see `plain_text`).
+// Inline directives (`:fact[…]{…}` and the other roles) are recognised on the
+// parsed nodes by inline_directives.cpp; they become Directive nodes whose
+// children are the label, so every text function below reads them as their
+// label's text.
 
 #include <cstddef>
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace pmdocs::markdown {
 
 struct InlineNode {
-  enum class Kind { Text, Code, Emphasis, Strong, Delete, Link, Image, Html, Break, FootnoteReference };
+  enum class Kind { Text, Code, Emphasis, Strong, Delete, Link, Image, Html, Break, FootnoteReference, Directive };
 
   Kind kind = Kind::Text;
   // Text, Code and Html: the value; Image: the alt text.
   std::string value;
   std::vector<InlineNode> children;
+  // Directive: the role name and its attributes.
+  std::string name;
+  std::vector<std::pair<std::string, std::string>> attributes;
   // Offsets into the parsed source: [begin, end).
   std::size_t begin = 0;
   std::size_t end = 0;
