@@ -15,6 +15,13 @@
  *
  * A failure of the check itself is a diagnostic (`source: 'sync'`), never a silent skip and
  * never an exception out of this stage.
+ *
+ * References: every page renders with a `resolve.ref` that answers `:ref` targets its page does
+ * not have from the outlines of the other pages (this sync's renders, or the stored outline of a
+ * page this sync does not change) and then from the stored outlines of the site's other docs sets.
+ * A target nothing has stays payload-markdown's `unresolved-ref`, a warning like a broken link,
+ * so strict checks fail on it. The outlines of the pages rendered here are handed to apply
+ * (`outlines`), which stores them on the docs records.
  */
 import type { DocsLinkDocsSet } from '../../routing/docsLinks.js'
 import type {
@@ -29,6 +36,16 @@ import type { SyncPlan } from './plan.js'
 import type { PayloadMarkdownRenderModule } from './renderer.js'
 
 import { findAllDocsSets } from '../../payload/index.js'
+import { notArchivedWhere } from '../../payload/visibility.js'
+import { type DocsReferencePage, matchDocsReference, toResolvedReference } from '../../references/match.js'
+import {
+  type DocsOutline,
+  type DocsOutlineKinds,
+  docsOutlineKindsFromSpec,
+  parseDocsOutline,
+  toDocsOutline,
+} from '../../references/outline.js'
+import { stripIndexScopes } from '../../references/setIndex.js'
 import { toMarkdownRendererOptions } from '../../rendererOptions.js'
 import { rewritePayloadMarkdownDocsLinksWithMap } from '../../routing/docsLinks.js'
 import {
@@ -129,8 +146,10 @@ const changedPaths = ({ existingDocs, plan }: SyncPlan): Set<string> => {
   ])
 }
 
-/** Route bases of the site's other docs sets; links into them are not checked. */
-const findForeignRouteBases = async ({ options, payload, req, source }: SyncContext): Promise<string[]> => {
+type ForeignDocsSet = Awaited<ReturnType<typeof findAllDocsSets>>[number]
+
+/** The site's other (published) docs sets. */
+const findForeignDocsSets = async ({ options, payload, req, source }: SyncContext): Promise<ForeignDocsSet[]> => {
   if (!options.docsSetsEnabled) {
     return []
   }
@@ -142,15 +161,72 @@ const findForeignRouteBases = async ({ options, payload, req, source }: SyncCont
       payload,
     })
 
-    return sets
-      .filter((set) => String(set.id) !== String(source.docsSet.id))
-      .flatMap((set) => [set.routeBase, ...(set.routeMode === 'product-nested' ? [set.productRoute] : [])])
+    return sets.filter((set) => String(set.id) !== String(source.docsSet.id))
   } catch (error) {
     logSyncFailure(req, error, 'Docs sync diagnostics could not list the other docs sets.')
 
     return []
   }
 }
+
+/** Route bases of the site's other docs sets; links into them are not checked. */
+const toForeignRouteBases = (sets: ForeignDocsSet[]): string[] =>
+  sets.flatMap((set) => [set.routeBase, ...(set.routeMode === 'product-nested' ? [set.productRoute] : [])])
+
+/** Published pages of the other docs sets that have a stored outline, for cross-set `:ref`. */
+const findForeignReferencePages = async (
+  { options, payload, req }: SyncContext,
+  sets: ForeignDocsSet[],
+): Promise<DocsReferencePage[]> => {
+  if (sets.length === 0 || !options.docsEnabled) {
+    return []
+  }
+
+  try {
+    const result = await payload.find({
+      collection: options.docsCollectionSlug,
+      depth: 0,
+      draft: false,
+      overrideAccess: true,
+      pagination: false,
+      select: { docsSet: true, outline: true, route: true, title: true },
+      where: { and: [{ docsSet: { in: sets.map((set) => set.id) } }, notArchivedWhere()] },
+    } as Parameters<typeof payload.find>[0])
+    const order = new Map(sets.map((set, index) => [String(set.id), index]))
+
+    return (result.docs as Array<Record<string, unknown>>)
+      .flatMap((doc): DocsReferencePage[] => {
+        const outline = parseDocsOutline(doc.outline)
+        const docsSet = doc.docsSet as { id?: unknown } | number | string | undefined
+        const docsSetId = typeof docsSet === 'object' && docsSet !== null ? docsSet.id : docsSet
+
+        return outline && typeof doc.route === 'string' && outline.entries.length > 0
+          ? [{ docsSetId: String(docsSetId), outline, route: doc.route, ...(typeof doc.title === 'string' ? { title: doc.title } : {}) }]
+          : []
+      })
+      .sort(
+        (first, second) =>
+          (order.get(first.docsSetId ?? '') ?? 0) - (order.get(second.docsSetId ?? '') ?? 0) ||
+          (first.route < second.route ? -1 : first.route > second.route ? 1 : 0),
+      )
+  } catch (error) {
+    logSyncFailure(req, error, 'Docs sync diagnostics could not read the outlines of the other docs sets.')
+
+    return []
+  }
+}
+
+/** Kinds as the renderer knows them (site kinds included), or payload-markdown's built-in ones. */
+const readOutlineKinds = (render: PayloadMarkdownRenderModule, docs: unknown): DocsOutlineKinds => {
+  try {
+    return docsOutlineKindsFromSpec(render.getDirectiveSpec?.(docs && typeof docs === 'object' ? { docs } : {}))
+  } catch {
+    return docsOutlineKindsFromSpec(undefined)
+  }
+}
+
+/** Pages with a `:ref` render after the others, so their references find fresh outlines. */
+const hasRefs = (file: ValidatedDocsManifestFile): boolean => file.content.includes(':ref[')
 
 let queue: Promise<unknown> = Promise.resolve()
 
@@ -170,8 +246,9 @@ const RENDER_FAILED_MESSAGE = 'payload-markdown could not render this page. See 
 const checkSyncDiagnosticsNow = async (
   context: SyncContext,
   syncPlan: SyncPlan,
+  outlines: Map<string, DocsOutline>,
 ): Promise<DocsSyncDiagnosticsReport> => {
-  const { manifest, options, req } = context
+  const { manifest, options, req, source } = context
   const config = options.diagnostics === false ? undefined : options.diagnostics
   const strict = isStrictSync(context)
   const total = manifest.files.length
@@ -249,46 +326,134 @@ const checkSyncDiagnosticsNow = async (
   const budgetLeft = () => spentMs < maxRenderMs && renders < maxPages
 
   const docsSet = toDocsLinkDocsSet(context)
+  const rendererOptions = toMarkdownRendererOptions(config?.renderer)
   const renderConfig = {
     collectionSlug: options.docsCollectionSlug,
     scope: 'field' as const,
     // The Payload instance: payload-markdown reads its plugin settings (and appearance palettes)
     // from it, exactly as the docs page renderer does for this collection.
     settings: req.payload,
-    ...toMarkdownRendererOptions(config?.renderer),
+    ...rendererOptions,
   }
+  const hostResolve = (rendererOptions.resolve ?? {}) as { ref?: (target: string) => unknown }
+  const kinds = readOutlineKinds(render, rendererOptions.docs)
   const rendered: RenderedPage[] = []
   const renderedPaths = new Set<string>()
+  const changed = changedPaths(syncPlan)
+  const existingByPath = new Map(syncPlan.existingDocs.map((record) => [record.sourcePath, record]))
+
+  /** The outline of a manifest page: rendered in this sync, or stored for a page it leaves as is. */
+  const outlineOf = (file: ValidatedDocsManifestFile): DocsOutline | undefined => {
+    const fresh = outlines.get(file.path)
+
+    if (fresh || changed.has(file.path)) {
+      return fresh
+    }
+
+    const record = existingByPath.get(file.path)
+
+    return record && record.content === file.content ? record.outline : undefined
+  }
+
+  // Exclusive time per render: a render that waits on another (a reference lookup that renders a
+  // page for its outline) does not count that page twice.
+  const childTimes: number[] = []
 
   /** Renders one body; keeps only what the checks need (never the HTML). */
-  const renderBody = async (markdown: string) => {
+  const renderBody = async (markdown: string, overrides: Record<string, unknown> = {}) => {
     const started = performance.now()
 
     renders++
+    childTimes.push(0)
 
     try {
-      const result = await render.renderMarkdown(markdown, renderConfig)
+      const result = await render.renderMarkdown(markdown, { ...renderConfig, ...overrides })
 
       return {
         anchors: { headings: result.headings, ids: collectHtmlIds(typeof result.html === 'string' ? result.html : '') },
         diagnostics: result.diagnostics,
         errors: result.errors,
         links: result.links,
+        outline: toDocsOutline(result, kinds),
       }
     } finally {
-      spentMs += performance.now() - started
+      const elapsed = performance.now() - started
+
+      spentMs += elapsed - (childTimes.pop() ?? 0)
+
+      if (childTimes.length > 0) {
+        childTimes[childTimes.length - 1] += elapsed
+      }
+
       await yieldToEventLoop()
     }
+  }
+
+  /** The Markdown a page renders, for these checks: links rewritten, `:::index` scopes removed. */
+  const prepare = (path: string, content: string) => {
+    const { markdown, rewrites } = rewritePayloadMarkdownDocsLinksWithMap({
+      doc: { sourcePath: path },
+      docsSet,
+      markdown: content,
+    })
+
+    return { rewrites, ...stripIndexScopes(markdown) }
+  }
+
+  // Outlines of manifest pages that have none yet (a page that is not rendered in scope, or was
+  // never indexed): rendered once, on the first reference that its own page does not resolve.
+  let allOutlines: Promise<void> | undefined
+  const ensureAllOutlines = () =>
+    (allOutlines ??= (async () => {
+      for (const file of manifest.files) {
+        // A page being rendered (the one asking) gets its outline from that render.
+        if (outlineOf(file) || renderedPaths.has(file.path) || !budgetLeft()) {
+          continue
+        }
+
+        try {
+          // Entries do not depend on code highlighting: the cheaper render is enough.
+          const result = await renderBody(prepare(file.path, file.content).markdown, {
+            code: { ...((renderConfig as { code?: object }).code ?? {}), enhanced: false },
+          })
+
+          outlines.set(file.path, result.outline)
+        } catch (error) {
+          logSyncFailure(req, error, `Docs sync diagnostics could not render ${file.path} for its entries.`)
+        }
+      }
+    })())
+
+  let foreignSets: Promise<ForeignDocsSet[]> | undefined
+  const getForeignSets = () => (foreignSets ??= findForeignDocsSets(context))
+  let foreignPages: Promise<DocsReferencePage[]> | undefined
+  const getForeignPages = () =>
+    (foreignPages ??= getForeignSets().then((sets) => findForeignReferencePages(context, sets)))
+  const ownSetId = String(source.docsSet.id)
+
+  const ownPages = (): DocsReferencePage[] =>
+    manifest.files.flatMap((file) => {
+      const outline = outlineOf(file)
+
+      return outline ? [{ docsSetId: ownSetId, outline, route: file.route, title: file.title }] : []
+    })
+
+  /** `resolve.ref` for one page: the docs set's other pages, then the other docs sets, then the host's resolver. */
+  const resolveRefFor = (file: ValidatedDocsManifestFile) => async (target: string) => {
+    await ensureAllOutlines()
+
+    const own = matchDocsReference({ currentRoute: file.route, docsSetId: ownSetId, pages: ownPages(), target })
+    const match =
+      own ??
+      matchDocsReference({ currentRoute: file.route, docsSetId: ownSetId, pages: await getForeignPages(), target })
+
+    return toResolvedReference(match) ?? (hostResolve.ref ? hostResolve.ref(target) : undefined)
   }
 
   const renderPage = async (file: ValidatedDocsManifestFile): Promise<void> => {
     renderedPaths.add(file.path)
     const offset = file.bodyLineOffset ?? 0
-    const { markdown, rewrites } = rewritePayloadMarkdownDocsLinksWithMap({
-      doc: { sourcePath: file.path },
-      docsSet,
-      markdown: file.content,
-    })
+    const { markdown, rewrites, setIndexLines } = prepare(file.path, file.content)
     const page: DocsAnchorPage = { content: file.content, path: file.path, route: file.route }
 
     if (!markdown.trim()) {
@@ -300,13 +465,20 @@ const checkSyncDiagnosticsNow = async (
     }
 
     try {
-      const result = await renderBody(markdown)
+      const result = await renderBody(markdown, { resolve: { ...hostResolve, ref: resolveRefFor(file) } })
+
+      outlines.set(file.path, result.outline)
 
       if (result.errors.length > 0) {
         logSyncFailure(req, new Error(result.errors.join('\n')), `payload-markdown reported a render failure for ${file.path}.`)
       }
 
       for (const item of result.diagnostics) {
+        // A set index is checked as a page index; "nothing on this page" does not apply to it.
+        if (item.code === 'index-empty' && item.line !== undefined && setIndexLines.has(item.line)) {
+          continue
+        }
+
         // A render failure carries the raw exception text (server paths): log it, send a generic one.
         const failed = item.code === 'render-failed'
 
@@ -335,11 +507,15 @@ const checkSyncDiagnosticsNow = async (
     }
   }
 
-  const changed = changedPaths(syncPlan)
-  // Changed pages first, so a budget that runs out leaves unchanged pages unchecked.
+  // Changed pages first, so a budget that runs out leaves unchanged pages unchecked; within each,
+  // pages with references last, so the pages they name are rendered (and indexed) before them.
+  const byRefs = (files: ValidatedDocsManifestFile[]) => [
+    ...files.filter((file) => !hasRefs(file)),
+    ...files.filter(hasRefs),
+  ]
   const ordered = [
-    ...manifest.files.filter((file) => changed.has(file.path)),
-    ...manifest.files.filter((file) => !changed.has(file.path)),
+    ...byRefs(manifest.files.filter((file) => changed.has(file.path))),
+    ...byRefs(manifest.files.filter((file) => !changed.has(file.path))),
   ]
   let scope = requestedScope
   let inScope = requestedScope === 'full' ? total : changed.size
@@ -401,14 +577,25 @@ const checkSyncDiagnosticsNow = async (
   try {
     const targets = collectTargets(context, syncPlan)
     const renderedByPath = new Map(rendered.map((entry) => [entry.page.path, entry.page]))
+    const filesByPath = new Map(manifest.files.map((file) => [file.path, file]))
     const anchorSources: DocsAnchorSource[] = [
       renderedIdsAnchorSource,
+      // Entry and heading ids of a page this sync does not render, from its stored outline.
+      {
+        name: 'outline',
+        collect: (page) => {
+          const file = filesByPath.get(page.path)
+          const outline = file ? outlineOf(file) : undefined
+
+          return outline ? [...outline.entries.map(({ id }) => id), ...outline.headings.map(({ id }) => id)] : undefined
+        },
+      },
       createHeadingAnchorSource(render.extractHeadingAnchors),
     ]
     const index = createDocsLinkIndex({
       anchorSources,
       docsSet,
-      foreignRouteBases: await findForeignRouteBases(context),
+      foreignRouteBases: toForeignRouteBases(await getForeignSets()),
       pages: targets.pages.map((page) => renderedByPath.get(page.path) ?? page),
       // A page that was not rendered may have ids that are not headings: render it (within the
       // budget) before reporting a broken anchor. Its own findings are not part of this check.
@@ -418,13 +605,15 @@ const checkSyncDiagnosticsNow = async (
         }
 
         try {
-          const markdown = rewritePayloadMarkdownDocsLinksWithMap({
-            doc: { sourcePath: page.path },
-            docsSet,
-            markdown: page.content,
-          }).markdown
+          const result = await renderBody(prepare(page.path, page.content).markdown)
+          const file = filesByPath.get(page.path)
 
-          return (await renderBody(markdown)).anchors
+          // An unchanged page rendered anyway: its outline is current, so it is kept too.
+          if (file && file.content === page.content && !outlines.has(page.path)) {
+            outlines.set(page.path, result.outline)
+          }
+
+          return result.anchors
         } catch (error) {
           logSyncFailure(req, error, `Docs sync diagnostics could not render ${page.path} for its anchors.`)
 
@@ -481,12 +670,17 @@ const checkSyncDiagnosticsNow = async (
 
 /**
  * The diagnostics of a sync request. Never throws: anything that goes wrong is reported as a
- * `source: 'sync'` error item.
+ * `source: 'sync'` error item. `outlines` receives the outline of every manifest page rendered
+ * here, by source path.
  */
-export const checkSyncDiagnostics = (context: SyncContext, syncPlan: SyncPlan): Promise<DocsSyncDiagnosticsReport> =>
+export const checkSyncDiagnostics = (
+  context: SyncContext,
+  syncPlan: SyncPlan,
+  outlines: Map<string, DocsOutline> = new Map(),
+): Promise<DocsSyncDiagnosticsReport> =>
   runExclusive(async () => {
     try {
-      return await checkSyncDiagnosticsNow(context, syncPlan)
+      return await checkSyncDiagnosticsNow(context, syncPlan, outlines)
     } catch (error) {
       logSyncFailure(context.req, error, 'Docs sync diagnostics failed.')
 

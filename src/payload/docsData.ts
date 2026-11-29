@@ -1,3 +1,4 @@
+import type { DocsOutline } from '../references/outline.js'
 import type { ValidatedDocsManifest, ValidatedDocsManifestFile } from '../sync/index.js'
 
 import { MANAGED_BY } from '../constants.js'
@@ -10,6 +11,11 @@ export type BuildDocsDataInput = {
   manifest: ValidatedDocsManifest
   markdownFieldName: string
   now: Date
+  /**
+   * The page outline the sync checks recorded; `null` when they did not render the page (checks
+   * off, or the render budget ran out), so a changed page never keeps an outline of old content.
+   */
+  outline?: DocsOutline | null
   publish: boolean
   syncRunId?: number | string
 }
@@ -61,6 +67,7 @@ export const buildDocsData = ({
   manifest,
   markdownFieldName,
   now,
+  outline,
   publish,
   syncRunId,
 }: BuildDocsDataInput): Record<string, unknown> => {
@@ -78,6 +85,7 @@ export const buildDocsData = ({
     [markdownFieldName]: desired.content,
     navTitle: desired.frontmatter.navTitle,
     order: desired.frontmatter.order ?? 0,
+    ...(outline !== undefined ? { outline } : {}),
     route: desired.route,
     sourceHash: desired.sha256,
     sourcePath: desired.path,

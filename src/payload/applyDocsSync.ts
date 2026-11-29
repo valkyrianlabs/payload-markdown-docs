@@ -1,8 +1,10 @@
+import type { DocsOutline } from '../references/outline.js'
 import type { DocsDeleteBehavior, DocsSyncPlan, ValidatedDocsManifest } from '../sync/index.js'
 import type { DocsSyncConflict } from './docsConflicts.js'
 import type { ExistingPayloadDocsRecord } from './existingDocs.js'
 import type { DocsRouteRelease } from './routeClaims.js'
 
+import { sameDocsOutline } from '../references/outline.js'
 import { findDocsSyncConflicts } from './docsConflicts.js'
 import { buildArchiveData, buildDocsData } from './docsData.js'
 import { toReleasedRoute } from './routeClaims.js'
@@ -51,6 +53,8 @@ export type ApplyDocsSyncResult =
         create: number
         delete: number
         draft: number
+        /** Unchanged pages whose stored outline was added or refreshed. */
+        outline: number
         reactivate: number
         release: number
         update: number
@@ -95,6 +99,7 @@ export const applyDocsSync = async ({
   manifest,
   markdownFieldName,
   now,
+  outlines,
   payload,
   plan,
   publish,
@@ -110,6 +115,12 @@ export const applyDocsSync = async ({
   manifest: ValidatedDocsManifest
   markdownFieldName: string
   now: Date
+  /**
+   * Page outlines from the sync checks, by source path. When given, created and updated pages
+   * store theirs (or `null` when the checks did not render them), and unchanged pages whose
+   * outline the checks found missing or outdated get it written.
+   */
+  outlines?: Map<string, DocsOutline>
   payload: ApplyDocsSyncPayloadOperations
   plan: DocsSyncPlan
   publish: boolean
@@ -144,6 +155,7 @@ export const applyDocsSync = async ({
     create: 0,
     delete: 0,
     draft: 0,
+    outline: 0,
     reactivate: 0,
     release: 0,
     update: 0,
@@ -260,6 +272,7 @@ export const applyDocsSync = async ({
         manifest,
         markdownFieldName,
         now,
+        ...(outlines ? { outline: outlines.get(change.sourcePath) ?? null } : {}),
         publish,
         syncRunId,
       }),
@@ -283,6 +296,37 @@ export const applyDocsSync = async ({
     }
   }
 
+  // Unchanged pages: only the outline, on the main record (no new version, no publish side
+  // effects), and only where it is missing or outdated (first sync after an upgrade, a renderer
+  // or kinds change).
+  if (outlines) {
+    const reactivated = new Set(reactivations.map((change) => change.sourcePath))
+
+    for (const change of plan.unchanged) {
+      const current = existingBySourcePath.get(change.sourcePath)
+      const outline = outlines.get(change.sourcePath)
+
+      if (!current || !outline || reactivated.has(change.sourcePath) || sameDocsOutline(current.outline, outline)) {
+        continue
+      }
+
+      if (typeof payload.db?.updateOne === 'function') {
+        await payload.db.updateOne({ id: current.id, collection: collectionSlug, data: { outline }, req })
+      } else {
+        await payload.update({
+          id: current.id,
+          collection: collectionSlug,
+          data: { outline },
+          ...mainWriteOption,
+          overrideAccess: true,
+          req,
+        })
+      }
+
+      writes.outline += 1
+    }
+  }
+
   for (const change of plan.create) {
     if (!change.desired) {
       continue
@@ -297,6 +341,7 @@ export const applyDocsSync = async ({
         manifest,
         markdownFieldName,
         now,
+        ...(outlines ? { outline: outlines.get(change.sourcePath) ?? null } : {}),
         publish,
         syncRunId,
       }),

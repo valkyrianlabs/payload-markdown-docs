@@ -14,6 +14,7 @@
  */
 import type { PayloadRequest } from 'payload'
 
+import type { DocsOutline } from '../../references/outline.js'
 import type { NoncePayloadOperations } from '../../security/index.js'
 import type { CreateSyncEndpointOptions, SyncContext, SyncPayload, SyncRequestContext } from './context.js'
 
@@ -113,7 +114,9 @@ const runSyncPipeline = async (
     existing: syncPlan.existingDocs,
     plan: syncPlan.plan,
   })
-  const diagnostics = await checkSyncDiagnostics(context, syncPlan)
+  // Page outlines (headings and reference entries) of the pages the checks rendered, stored by apply.
+  const outlines = new Map<string, DocsOutline>()
+  const diagnostics = await checkSyncDiagnostics(context, syncPlan, outlines)
 
   // Strict checks failed: no docs, assets, claims or docs-set fields are written; only a failed
   // sync run records why (outside any transaction, best effort).
@@ -131,6 +134,7 @@ const runSyncPipeline = async (
       await applySync({
         context,
         diagnostics,
+        outlines,
         releases,
         syncPlan,
         syncRunId,

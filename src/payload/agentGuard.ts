@@ -75,7 +75,8 @@ export type DocsCollectionMarker = {
 }
 
 /**
- * Top-level docs fields the sync endpoint writes (`buildDocsData` / `buildArchiveData`).
+ * Top-level docs fields the sync endpoint writes (`buildDocsData` / `buildArchiveData`, and the
+ * page `outline`).
  * Everything else on a generated doc (`heroImage`, `overrides`, `parent`, `publishedAt`,
  * fields other plugins add) is admin-owned presentation data.
  */
@@ -91,6 +92,7 @@ export const getSyncOwnedDocsFields = (markdownFieldName: string): string[] => [
   'sourceHash',
   'docsSet',
   markdownFieldName,
+  'outline',
   'sync',
 ]
 
