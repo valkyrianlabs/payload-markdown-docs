@@ -10,3 +10,6 @@ One level of nested "  - " detail bullets is allowed. Consolidate; don't paste c
 Parallel changes: add a file per change to .release/changelog.d/ (same format) instead of
 editing this file; `vlr prepare` merges them in.
 -->
+- Database migration required when upgrading from 1.3 (five additive columns, added in 1.4.0).
+  The statements now ship as `docsSyncDiagnosticsMigrationSql()` in the `/migrations` export.
+
