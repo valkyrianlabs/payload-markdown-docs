@@ -93,3 +93,8 @@ export type {
   DocsRouteRewriteIssue,
   DocsSetRouteRewriteReport,
 } from '../payload/rewriteDocsSetRoutes.js'
+export {
+  type DocsSyncDiagnosticsMigrationOptions,
+  docsSyncDiagnosticsMigrationSql,
+  type DocsSyncDiagnosticsMigrationSql,
+} from './docsSyncDiagnostics.js'
