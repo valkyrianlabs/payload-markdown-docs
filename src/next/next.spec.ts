@@ -10,6 +10,12 @@ import type {
 } from './types.js'
 
 import {
+  getPayloadMarkdownDocsBreadcrumbs,
+  getPayloadMarkdownDocsPagination,
+  getPayloadMarkdownDocsRail,
+  PayloadMarkdownDocsRail,
+} from './chrome.js'
+import {
   DocsCTA,
   docsHeroComponents,
   DocsNativeHero,
@@ -3097,5 +3103,175 @@ describe('sitemap URL encoding (DOCS-22)', () => {
     expect(encodeRoutePath('/docs/with space?#')).toBe('/docs/with%20space%3F%23')
     expect(encodeRoutePath('/docs/café')).toBe('/docs/caf%C3%A9')
     expect(encodeRoutePath('/docs/caf%C3%A9')).toBe('/docs/caf%C3%A9')
+  })
+})
+
+describe('Payload Markdown Docs references and reference chrome', () => {
+  const outline = (entries: Array<Record<string, unknown>>, headings: Array<Record<string, unknown>> = []) => ({
+    entries,
+    headings,
+    version: 1,
+  })
+  const modeEntry = {
+    id: 'orbit-prune-mode',
+    name: '--mode',
+    depth: 0,
+    key: '--mode',
+    kind: 'option',
+    path: ['--mode'],
+    summary: 'How to prune.',
+    table: { caption: 'orbit prune', entry: 'option', kind: 'options' },
+  }
+  const otherSet = { id: 'set-2', slug: 'orbit-api', order: 20, title: 'Orbit API' }
+  const docs = [
+    createDoc({
+      id: 'doc-guide',
+      content: '# Guide\n\nSet :ref[prune --mode] or :ref[orbit token create].\n\n:::index{kind="option" scope="set"}\n:::\n',
+      order: 1,
+      outline: outline([], [{ id: 'guide', depth: 1, text: 'Guide' }, { id: 'setup', depth: 2, text: 'Setup' }]),
+      route: '/payload-markdown/guide',
+      sourcePath: 'guide.md',
+      title: 'Guide',
+    }),
+    createDoc({
+      id: 'doc-cli',
+      content: '# CLI\n',
+      order: 2,
+      outline: outline([modeEntry]),
+      route: '/payload-markdown/reference/cli',
+      sourcePath: 'reference/cli.md',
+      title: 'CLI',
+    }),
+    createDoc({
+      id: 'doc-plain',
+      content: '# Plain\n\nNo references here.\n',
+      order: 3,
+      route: '/payload-markdown/plain',
+      sourcePath: 'plain.md',
+      title: 'Plain',
+    }),
+    createDoc({
+      id: 'doc-token',
+      content: '# Tokens\n',
+      docsSet: otherSet,
+      outline: outline([{ id: 'orbit-token-create', name: 'orbit token create', depth: 0, key: 'orbit token create', kind: 'command', path: ['orbit token create'] }]),
+      route: '/orbit-api/tokens',
+      sourcePath: 'tokens.md',
+      title: 'Tokens',
+    }),
+  ]
+
+  it('loads the outlines a page needs: its docs set, and other sets only for what the set does not resolve', async () => {
+    const payload = createPayloadMock({ docs, docsSets: [docsSet, otherSet] })
+    const resolved = await resolvePayloadMarkdownDocsRoute({ path: '/payload-markdown/guide', payload })
+
+    expect(resolved?.type === 'doc' ? resolved.references?.pages.map((page) => page.route) : undefined).toEqual([
+      '/payload-markdown/guide',
+      '/payload-markdown/reference/cli',
+      '/orbit-api/tokens',
+    ])
+
+    // A page without :ref or a set index loads nothing more.
+    const plainPayload = createPayloadMock({ docs, docsSets: [docsSet, otherSet] })
+    const plain = await resolvePayloadMarkdownDocsRoute({ path: '/payload-markdown/plain', payload: plainPayload })
+    const plainFind = plainPayload.find as ReturnType<typeof vi.fn>
+
+    expect(plain?.type === 'doc' ? plain.references : 'not a doc').toBeUndefined()
+    expect(plainFind.mock.calls.filter(([args]) => (args as { select?: { outline?: boolean } }).select?.outline)).toHaveLength(0)
+
+    const off = await resolvePayloadMarkdownDocsRoute({ path: '/payload-markdown/guide', payload, references: false })
+
+    expect(off?.type === 'doc' ? off.references : 'not a doc').toBeUndefined()
+  })
+
+  it('renders with resolve.ref across pages and sets, set indexes, rail, breadcrumbs and previous / next', async () => {
+    const payload = createPayloadMock({ docs, docsSets: [docsSet, otherSet] })
+    const resolved = await resolvePayloadMarkdownDocsRoute({ path: '/payload-markdown/guide', payload })
+    const hostRef = vi.fn(() => ({ href: 'https://example.com/elsewhere' }))
+
+    rendererMocks.calls.length = 0
+
+    if (!resolved) {
+      throw new Error('route not resolved')
+    }
+
+    const markup = renderToStaticMarkup(
+      await PayloadMarkdownDocsPage({ rendererProps: { resolve: { ref: hostRef } }, resolved }),
+    )
+    const props = rendererMocks.calls[0] as { markdown: string; resolve: { ref: (target: string) => Promise<unknown> } }
+
+    await expect(props.resolve.ref('prune --mode')).resolves.toEqual({
+      href: '/payload-markdown/reference/cli#orbit-prune-mode',
+      title: 'How to prune.',
+    })
+    await expect(props.resolve.ref('orbit token create')).resolves.toEqual({ href: '/orbit-api/tokens#orbit-token-create' })
+    // What pmdocs does not know goes to the host's resolver.
+    await expect(props.resolve.ref('somewhere else')).resolves.toEqual({ href: 'https://example.com/elsewhere' })
+    expect(hostRef).toHaveBeenCalledTimes(1)
+    // The set index is Markdown links to the rows, after link rewriting.
+    expect(props.markdown).toContain('- [`--mode`](/payload-markdown/reference/cli#orbit-prune-mode) — How to prune.')
+    expect(props.markdown).not.toContain('scope="set"')
+
+    expect(markup).toContain('data-payload-markdown-docs-has-rail=""')
+    expect(markup).toContain('<nav aria-label="On this page"')
+    expect(markup).toContain('href="#setup"')
+    expect(markup).not.toContain('href="#guide"')
+    expect(markup).toContain('<nav aria-label="Breadcrumb"')
+    expect(markup).toContain('<nav aria-label="Previous and next pages"')
+    expect(markup).toContain('href="/payload-markdown/reference/cli" rel="next"')
+
+    const bare = renderToStaticMarkup(
+      await PayloadMarkdownDocsPage({ renderBreadcrumbs: false, renderPagination: false, renderRail: false, resolved }),
+    )
+
+    expect(bare).not.toContain('data-payload-markdown-docs-has-rail=""')
+    expect(bare).not.toContain('aria-label="Breadcrumb"')
+    expect(bare).not.toContain('Previous and next pages')
+  })
+
+  it('builds the rail from entries too, collapsing long groups', () => {
+    const rail = getPayloadMarkdownDocsRail(
+      outline(
+        Array.from({ length: 13 }, (_, index) => ({ ...modeEntry, id: `e${index}`, name: `--o${index}` })),
+        [{ id: 'a', depth: 2, text: 'A' }],
+      ) as Parameters<typeof getPayloadMarkdownDocsRail>[0],
+    )
+
+    expect(rail.entries).toHaveLength(1)
+    expect(rail.entries[0]).toMatchObject({ caption: 'orbit prune' })
+
+    const markup = renderToStaticMarkup(createElement(PayloadMarkdownDocsRail, { data: rail }))
+
+    expect(markup).toContain('<details class="mt-4" data-payload-markdown-docs-rail-entries="true">')
+    expect(markup).toContain('href="#e12"')
+  })
+
+  it('places a page in its docs set and sidebar folders, and links its neighbours', () => {
+    const sidebar = [
+      { depth: 0, label: 'Intro', order: 0, route: '/payload-markdown/intro', sourcePath: 'intro.md' },
+      {
+        children: [
+          { depth: 1, label: 'CLI', order: 0, route: '/payload-markdown/reference/cli', sourcePath: 'reference/cli.md' },
+        ],
+        depth: 0,
+        label: 'Reference',
+        order: 1,
+        sourcePath: 'reference',
+      },
+    ]
+    const resolved = {
+      type: 'doc' as const,
+      doc: resolvedRecord({ route: '/payload-markdown/reference/cli', sourcePath: 'reference/cli.md' }),
+      docsSet: resolvedDocsSet,
+      route: '/payload-markdown/reference/cli',
+      sidebar,
+    }
+
+    expect(getPayloadMarkdownDocsBreadcrumbs(resolved)).toEqual([
+      { label: 'Payload Markdown', route: '/payload-markdown' },
+      { label: 'Reference' },
+    ])
+    expect(getPayloadMarkdownDocsPagination(resolved)).toEqual({ previous: { label: 'Intro', route: '/payload-markdown/intro' } })
+    expect(getPayloadMarkdownDocsBreadcrumbs({ ...resolved, type: 'docsSetIndex', route: '/payload-markdown' })).toEqual([])
   })
 })

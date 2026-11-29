@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 
 import type { PayloadMarkdownDocsRendererOptions } from '../types.js'
+import type { PayloadMarkdownDocsRailOptions } from './chrome.js'
 import type {
   PayloadMarkdownDocsHeroImage,
   PayloadMarkdownDocsSidebarItem,
@@ -10,14 +11,39 @@ import type {
 } from './types.js'
 
 import { DEFAULT_DOCS_COLLECTION_SLUG } from '../constants.js'
+import { loadPayloadMarkdownRender } from '../endpoints/sync/renderer.js'
 import { toMarkdownRendererOptions } from '../rendererOptions.js'
 import { rewritePayloadMarkdownDocsLinks } from '../routing/docsLinks.js'
+import {
+  getPayloadMarkdownDocsBreadcrumbs,
+  getPayloadMarkdownDocsPagination,
+  getPayloadMarkdownDocsRail,
+  PayloadMarkdownDocsBreadcrumbs,
+  PayloadMarkdownDocsPagination,
+  PayloadMarkdownDocsRail,
+} from './chrome.js'
 import { loadPayloadMarkdownServer } from './payloadMarkdownServer.js'
+import { createPayloadMarkdownDocsRefResolver, expandPayloadMarkdownDocsSetIndexes } from './references.js'
 
 export { rewritePayloadMarkdownDocsLinks }
 
 export type PayloadMarkdownDocsPageProps = {
   collectionSlug?: string
+  /**
+   * Resolve `:ref` to other pages and expand `:::index{scope="set"}` from the outlines the route
+   * adapter loaded (`resolved.references`). A `resolve.ref` in `rendererProps` is asked for what
+   * pmdocs does not resolve. Default `true`.
+   */
+  references?: boolean
+  /** Breadcrumbs above the page (docs set, folders, page). Default `true`. */
+  renderBreadcrumbs?: boolean
+  /** Previous and next page links below the page, in sidebar order. Default `true`. */
+  renderPagination?: boolean
+  /**
+   * The "On this page" rail (headings and reference entries) beside the page on wide screens.
+   * Default `true`; pass options to change what it lists.
+   */
+  renderRail?: boolean | PayloadMarkdownDocsRailOptions
   renderSidebar?: boolean
   resolved: ResolvedPayloadMarkdownDocsRoute
 } & PayloadMarkdownDocsRendererOptions
@@ -35,6 +61,24 @@ const docsLayoutStyles = `
 @media (min-width: 1024px) {
   [data-payload-markdown-docs-layout="with-sidebar"] {
     grid-template-columns: 16rem minmax(0, 1fr);
+  }
+}
+
+[data-payload-markdown-docs-rail-column] {
+  display: none;
+}
+
+@media (min-width: 1280px) {
+  [data-payload-markdown-docs-layout="with-sidebar"][data-payload-markdown-docs-has-rail] {
+    grid-template-columns: 16rem minmax(0, 1fr) 14rem;
+  }
+
+  [data-payload-markdown-docs-layout="default"][data-payload-markdown-docs-has-rail] {
+    grid-template-columns: minmax(0, 1fr) 14rem;
+  }
+
+  [data-payload-markdown-docs-rail-column] {
+    display: block;
   }
 }
 `
@@ -87,24 +131,54 @@ const renderSidebarItems = (
   )
 }
 
+type ResolvedDocsPage = Extract<ResolvedPayloadMarkdownDocsRoute, { type: 'doc' | 'docsSetIndex' }>
+
+type HostResolve = { ref?: (target: string) => unknown } & Record<string, unknown>
+
+/** The Markdown a docs page renders: links rewritten, then set indexes expanded (their links are final routes). */
+const toPageMarkdown = ({
+  markdown,
+  references,
+  resolved,
+}: {
+  markdown: string
+  references: boolean
+  resolved: ResolvedDocsPage
+}): string => {
+  const rewritten = rewritePayloadMarkdownDocsLinks({ doc: resolved.doc, docsSet: resolved.docsSet, markdown })
+
+  return references ? expandPayloadMarkdownDocsSetIndexes(resolved, rewritten) : rewritten
+}
+
 const renderMarkdown = async ({
   collectionSlug,
-  doc,
-  docsSet,
   markdown,
+  references,
   renderer,
+  resolved,
 }: {
   collectionSlug: string
-  doc?: ResolvedPayloadMarkdownDocsRecord
-  docsSet: ResolvedPayloadMarkdownDocsSet
-  markdown?: string
+  markdown: string
+  references: boolean
   renderer: PayloadMarkdownDocsRendererOptions
+  resolved: ResolvedDocsPage
 }): Promise<ReactNode> => {
-  if (!markdown?.trim()) {
+  if (!markdown.trim()) {
     return null
   }
 
   const { MarkdownRenderer } = await loadPayloadMarkdownServer()
+  const options = toMarkdownRendererOptions(renderer)
+  const hostResolve = options.resolve as HostResolve | undefined
+  const pmdocsRef = references ? createPayloadMarkdownDocsRefResolver(resolved) : undefined
+  const resolve =
+    pmdocsRef && resolved.references
+      ? {
+          ...hostResolve,
+          ref: (target: string) =>
+            Promise.resolve(pmdocsRef(target) ?? (hostResolve?.ref ? hostResolve.ref(target) : undefined)),
+        }
+      : hostResolve
 
   return MarkdownRenderer({
     className: 'min-w-0',
@@ -114,13 +188,29 @@ const renderMarkdown = async ({
     variant: 'docs',
     wrapperClassName: 'min-w-0',
     // Typed loosely (either payload-markdown package name may be installed); forwarded as is.
-    ...(toMarkdownRendererOptions(renderer) as object),
-    markdown: rewritePayloadMarkdownDocsLinks({
-      doc,
-      docsSet,
-      markdown,
-    }),
-  })
+    ...(options as object),
+    ...(resolve ? { resolve } : {}),
+    markdown,
+  } as Parameters<typeof MarkdownRenderer>[0])
+}
+
+/** Headings for the rail when the page has no stored outline (synced before 1.5, or checks off). */
+const deriveHeadings = async (markdown: string): Promise<Array<{ depth: number; id: string; text: string }>> => {
+  if (!markdown.trim()) {
+    return []
+  }
+
+  const loaded = await loadPayloadMarkdownRender()
+
+  if (!loaded.ok) {
+    return []
+  }
+
+  try {
+    return loaded.module.extractHeadingAnchors(markdown)
+  } catch {
+    return []
+  }
 }
 
 const isIndexDoc = (doc?: ResolvedPayloadMarkdownDocsRecord): boolean => {
@@ -198,7 +288,11 @@ export const PayloadMarkdownDocsPage = async ({
   collectionSlug = DEFAULT_DOCS_COLLECTION_SLUG,
   overrides,
   palettes,
+  references = true,
+  renderBreadcrumbs = true,
   rendererProps,
+  renderPagination = true,
+  renderRail = true,
   renderSidebar = true,
   resolved,
   themes,
@@ -283,16 +377,29 @@ export const PayloadMarkdownDocsPage = async ({
     )
   }
 
+  const pageMarkdown = resolved.doc?.content?.trim()
+    ? toPageMarkdown({ markdown: resolved.doc.content, references, resolved })
+    : ''
   const markdown = await renderMarkdown({
     collectionSlug,
-    doc: resolved.doc,
-    docsSet: resolved.docsSet,
-    markdown: resolved.doc?.content,
+    markdown: pageMarkdown,
+    references,
     renderer: { code, overrides, palettes, rendererProps, themes },
+    resolved,
   })
   const hasHero = Boolean(resolved.doc?.heroImage)
   const hasSidebar = renderSidebar && resolved.sidebar.length > 0
   const renderGeneratedHeader = shouldRenderGeneratedHeader(resolved.doc)
+  const breadcrumbs = renderBreadcrumbs ? getPayloadMarkdownDocsBreadcrumbs(resolved) : []
+  const pagination = renderPagination ? getPayloadMarkdownDocsPagination(resolved) : {}
+  const rail =
+    renderRail === false
+      ? undefined
+      : getPayloadMarkdownDocsRail(
+          resolved.doc?.outline ?? { entries: [], headings: await deriveHeadings(pageMarkdown) },
+          renderRail === true ? {} : renderRail,
+        )
+  const hasRail = Boolean(rail && (rail.headings.length > 0 || rail.entries.length > 0))
 
   return (
     <main
@@ -303,6 +410,7 @@ export const PayloadMarkdownDocsPage = async ({
       <div
         className="mx-auto w-full max-w-7xl px-6 py-10 lg:px-8"
         data-payload-markdown-docs-layout={hasSidebar ? 'with-sidebar' : 'default'}
+        {...(hasRail ? { 'data-payload-markdown-docs-has-rail': '' } : {})}
         style={getDocsLayoutStyle(hasHero)}
       >
         {hasSidebar ? (
@@ -321,6 +429,7 @@ export const PayloadMarkdownDocsPage = async ({
           </aside>
         ) : null}
         <article className="min-w-0 max-w-4xl">
+          <PayloadMarkdownDocsBreadcrumbs items={breadcrumbs} />
           <DocsHero
             heroImage={resolved.doc?.heroImage}
             title={resolved.doc?.title ?? resolved.docsSet.title}
@@ -329,7 +438,17 @@ export const PayloadMarkdownDocsPage = async ({
             <DocsHeader doc={resolved.doc} docsSet={resolved.docsSet} />
           ) : null}
           {markdown}
+          <PayloadMarkdownDocsPagination {...pagination} />
         </article>
+        {rail && hasRail ? (
+          <aside
+            className="lg:sticky lg:top-8 lg:self-start"
+            data-payload-markdown-docs-rail-column
+            style={{ alignSelf: 'start', position: 'sticky', top: '2rem' }}
+          >
+            <PayloadMarkdownDocsRail data={rail} />
+          </aside>
+        ) : null}
       </div>
     </main>
   )

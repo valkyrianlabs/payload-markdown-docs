@@ -1149,6 +1149,17 @@ See [guide](./guide.md) and [beta](/beta).
     "id": "doc:alpha:index.md",
     "navTitle": undefined,
     "order": 0,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "alpha",
+          "text": "Alpha",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
@@ -1229,6 +1240,17 @@ Read [deep](nested/deep.md).
     "id": "doc:alpha:guide.md",
     "navTitle": "Guide",
     "order": 1,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "guide",
+          "text": "Guide",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
@@ -1304,6 +1326,17 @@ exports[`read-side and sync characterization (docs-b2) > route adapter > /alpha/
     "id": "doc:alpha:nested/index.md",
     "navTitle": undefined,
     "order": 0,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "nested-index",
+          "text": "Nested Index",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
@@ -1381,6 +1414,17 @@ Back to [guide](../guide.md).
     "id": "doc:alpha:nested/deep.md",
     "navTitle": undefined,
     "order": 2,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "deep-page",
+          "text": "Deep Page",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
@@ -1462,6 +1506,17 @@ DRAFT-ONLY
     "id": "doc:alpha:unreleased.md",
     "navTitle": undefined,
     "order": 0,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "unreleased",
+          "text": "Unreleased",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
@@ -1546,6 +1601,17 @@ exports[`read-side and sync characterization (docs-b2) > route adapter > /custom
     "id": "doc:gamma:index.md",
     "navTitle": undefined,
     "order": 0,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "gamma-home",
+          "text": "Gamma Home",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
@@ -1601,6 +1667,17 @@ DELTA-SECRET
     "id": "doc:delta:index.md",
     "navTitle": undefined,
     "order": 0,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "delta-draft",
+          "text": "Delta Draft",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
@@ -1754,6 +1831,17 @@ exports[`read-side and sync characterization (docs-b2) > route adapter > /platfo
     "id": "doc:beta:api/ref.md",
     "navTitle": undefined,
     "order": 5,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "api",
+          "text": "API",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
@@ -1829,6 +1917,17 @@ See [ref](api/ref.md).
     "id": "doc:beta:index.md",
     "navTitle": undefined,
     "order": 0,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "beta",
+          "text": "Beta",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
@@ -1904,6 +2003,17 @@ exports[`read-side and sync characterization (docs-b2) > route adapter > /platfo
     "id": "doc:beta:api/ref.md",
     "navTitle": undefined,
     "order": 5,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "api",
+          "text": "API",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
@@ -1979,6 +2089,17 @@ See [ref](api/ref.md).
     "id": "doc:beta:index.md",
     "navTitle": undefined,
     "order": 0,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "beta",
+          "text": "Beta",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
@@ -2054,6 +2175,17 @@ exports[`read-side and sync characterization (docs-b2) > route adapter > /platfo
     "id": "doc:zeta:usage.md",
     "navTitle": undefined,
     "order": 0,
+    "outline": {
+      "entries": [],
+      "headings": [
+        {
+          "depth": 1,
+          "id": "zeta-usage",
+          "text": "Zeta Usage",
+        },
+      ],
+      "version": 1,
+    },
     "overrides": {
       "hideFromNav": false,
     },
