@@ -465,6 +465,46 @@ Useful flags:
 `install skill` does not publish assets either; it only installs local agent
 guidance.
 
+## facts
+
+```bash
+pmdocs facts ls cli:remote
+pmdocs facts show "cli:remote create --retries"
+pmdocs facts scaffold "cli:remote create"
+pmdocs facts fill --dry-run
+pmdocs facts fill --fix docs/reference/remote.md
+pmdocs facts check
+pmdocs facts check --json
+pmdocs facts unused --exit-code
+pmdocs facts export
+```
+
+Source-backed reference tables: `docs-table` blocks bound to facts that the
+sources in `docs/facts.toml` extract from the code, afresh on every command.
+See [Source-Backed Reference Tables](/workflow/facts) for the model, the
+extractor protocol, the `@fact` scanner and the check rules.
+
+| Command | Does |
+| --- | --- |
+| `ls [<prefix>]` | Fact ids (sorted) with the start of their summary. |
+| `show <id>` | One fact's fields, `_source`, and where the docs bind it (exit `1` for an unknown id). |
+| `scaffold <id-or-prefix>` | Prints a `::docs-table` and pipe table for the facts directly below an id. `--kind <kind>`, `--columns <a,b>`. |
+| `fill [<path>…]` | Writes blank bound cells. `--fix` also rewrites drifted cells; `--dry-run` writes nothing. |
+| `check [<path>…]` | Fresh extraction, then `drift`, `unknown-fact`, `unknown-source`, `incomplete`, `invalid-binding` and `duplicate-key` errors and `fillable` notes. |
+| `unused [<prefix>]` | Facts bound nowhere in the docs. `--exit-code` exits `1` when there are any. |
+| `export` | The extracted facts as JSON Lines. |
+
+Options of every facts command:
+
+- `--docs <dir>`: docs directory, default `./docs`.
+- `--config <file>`: `facts.toml`, default `<docs>/facts.toml`.
+- `--root <dir>`: directory the sources run in, overriding `root`.
+- `--json`: JSON output (`ls`, `show`, `check`, `unused`, `export`).
+
+Exit codes: `0` success; `1` findings; `2` usage or configuration error; `3` a
+source failed (nothing is reported or written). CLI usage errors keep CLI11's
+own codes.
+
 :::details {title="Common flags"}
 
 - `--source <id>`
