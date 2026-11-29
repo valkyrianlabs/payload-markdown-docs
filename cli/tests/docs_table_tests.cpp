@@ -325,6 +325,23 @@ TEST_CASE("docs-table vectors match payload-markdown's renderer") {
   CHECK(matched + kExclusions.size() == total);
 }
 
+TEST_CASE("the vector harness notices a difference") {
+  const auto vectors = load("docs-table-vectors.json");
+
+  for (const auto& vector : vectors["vectors"]) {
+    if (vector["name"] != "leaf-form" && vector["name"] != "duplicate-keys") {
+      continue;
+    }
+
+    auto changed = vector;
+    auto markdown_text = changed["markdown"].get<std::string>();
+    // leaf-form: a cell value; duplicate-keys: the explicit fact that resolves the duplicate.
+    markdown_text.replace(markdown_text.find(vector["name"] == "leaf-form" ? "`n`" : "get-many"), vector["name"] == "leaf-form" ? 3 : 8, vector["name"] == "leaf-form" ? "`m`" : "");
+    changed["markdown"] = markdown_text;
+    CHECK_FALSE(run_vector(changed).empty());
+  }
+}
+
 TEST_CASE("the embedded directive spec is the vendored file") {
   const auto vendored = load("directive-spec.json");
   CHECK(ordered_json::parse(docs::builtin_directive_spec_json()) == vendored);

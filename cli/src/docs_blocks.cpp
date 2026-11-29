@@ -317,6 +317,39 @@ std::optional<ListItem> list_item_start(std::string_view line) {
   return item;
 }
 
+
+// The content of a list item's first line: after its marker and the spaces
+// that make up the content indent.
+std::string_view list_item_content(std::string_view line) {
+  const auto indent = leading_indent(line);
+  auto rest = line.substr(indent.bytes);
+  std::size_t width = 0;
+
+  if (!rest.empty() && (rest.front() == '-' || rest.front() == '+' || rest.front() == '*')) {
+    width = 1;
+  } else {
+    while (width < rest.size() && std::isdigit(static_cast<unsigned char>(rest[width])) != 0) {
+      ++width;
+    }
+
+    ++width;
+  }
+
+  rest = rest.substr(std::min(width, rest.size()));
+  std::size_t spaces = 0;
+
+  while (spaces < rest.size() && spaces < 4 && is_space_or_tab(rest[spaces])) {
+    ++spaces;
+  }
+
+  // Five or more spaces: one belongs to the marker, the rest is indented code.
+  if (spaces < rest.size() && is_space_or_tab(rest[spaces])) {
+    spaces = 1;
+  }
+
+  return rest.substr(spaces);
+}
+
 const std::array<std::string_view, 62> kHtmlBlockNames = {
   "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption", "center", "col", "colgroup",
   "dd", "details", "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form",
@@ -867,7 +900,7 @@ struct ContainerContent {
           return;
         }
 
-        feed(remove_indent(content, item->content_indent));
+        feed(list_item_content(content));
         return;
       }
     }
@@ -1067,7 +1100,7 @@ private:
     auto end = line;
 
     if (!item.empty) {
-      content.feed(remove_indent(source_.lines[line], item.content_indent));
+      content.feed(list_item_content(source_.lines[line]));
     }
 
     for (auto next = line + 1; next <= last; ++next) {
@@ -1118,7 +1151,7 @@ private:
         content = {};
 
         if (!item.empty) {
-          content.feed(remove_indent(text, item.content_indent));
+          content.feed(list_item_content(text));
         }
 
         end = next;
