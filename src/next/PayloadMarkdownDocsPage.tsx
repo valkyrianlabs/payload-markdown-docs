@@ -80,6 +80,12 @@ const docsLayoutStyles = `
   [data-payload-markdown-docs-rail-column] {
     display: block;
   }
+
+  /* The rail is the page's table of contents at this width: an in-page ::toc would repeat it.
+     Below it (no rail) the ::toc shows as written. */
+  [data-payload-markdown-docs-has-rail] [data-directive="toc"] {
+    display: none;
+  }
 }
 `
 

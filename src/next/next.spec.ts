@@ -3214,6 +3214,8 @@ describe('Payload Markdown Docs references and reference chrome', () => {
 
     expect(markup).toContain('data-payload-markdown-docs-has-rail=""')
     expect(markup).toContain('<nav aria-label="On this page"')
+    // An in-page ::toc is hidden where the rail shows, so the page has one table of contents.
+    expect(markup).toContain('[data-payload-markdown-docs-has-rail] [data-directive="toc"]')
     expect(markup).toContain('href="#setup"')
     expect(markup).not.toContain('href="#guide"')
     expect(markup).toContain('<nav aria-label="Breadcrumb"')

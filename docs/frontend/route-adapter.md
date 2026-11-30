@@ -219,7 +219,7 @@ Each part can be turned off, or rendered by your own layout:
 | --- | --- | --- |
 | `renderBreadcrumbs` | `true` | Breadcrumbs above the page. |
 | `renderPagination` | `true` | Previous and next links below the page. |
-| `renderRail` | `true` | The rail; `{ entries, minDepth, maxDepth }` changes what it lists (defaults `true`, `2`, `3`). |
+| `renderRail` | `true` | The rail; `{ entries, minDepth, maxDepth }` changes what it lists (defaults `true`, `2`, `3`). Where the rail shows (1280px and wider), an in-page `::toc` is hidden so the page has one table of contents. |
 | `references` | `true` | Resolve `:ref` across pages and expand set indexes. A `resolve.ref` in `rendererProps` is asked for targets pmdocs does not resolve. |
 
 For a custom layout, the same parts are exported from `payload-markdown-docs/next`: the data

@@ -86,6 +86,8 @@ applies the column on start. MongoDB needs nothing.
 - **Docs pages.** Docs pages now show breadcrumbs, previous / next links and, on wide screens, an
   "On this page" rail. Turn any of them off with `renderBreadcrumbs`, `renderPagination` and
   `renderRail` ([Route Adapter](/frontend/route-adapter#reference-pages)).
+  A page that already has a `::toc` keeps it on narrow screens; where the rail shows, the `::toc`
+  is hidden instead of appearing twice.
 - **Older `pmdocs`.** Nothing changes on the wire: the CLI prints `unresolved-ref` with the other
   server diagnostics, and strict checks reject a sync with a broken `:ref` for every client.
 - **Agent skills.** Run `pmdocs skill update` in docs repositories so agents learn the reference
