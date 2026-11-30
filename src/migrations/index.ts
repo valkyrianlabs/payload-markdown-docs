@@ -94,6 +94,11 @@ export type {
   DocsSetRouteRewriteReport,
 } from '../payload/rewriteDocsSetRoutes.js'
 export {
+  type DocsOutlineMigrationOptions,
+  docsOutlineMigrationSql,
+  type DocsOutlineMigrationSql,
+} from './docsOutline.js'
+export {
   type DocsSyncDiagnosticsMigrationOptions,
   docsSyncDiagnosticsMigrationSql,
   type DocsSyncDiagnosticsMigrationSql,

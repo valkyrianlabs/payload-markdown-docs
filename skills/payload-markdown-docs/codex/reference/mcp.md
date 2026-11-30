@@ -35,6 +35,8 @@ To change content, edit the Markdown under `./docs` in the repository, run
   sync status, doc counts.
 - `docsFind`: docs with sync drift (`sync.contentDrift`, `sync.fieldsDrift`) and
   the admin-owned fields you may change (`editable`).
+  With `symbol` it looks up reference entries instead (`orbit prune --mode`):
+  name, kind, summary, `since`/`deprecated`, `url` (`route#id`) and the doc.
 - `docsUpdate`: change admin-owned doc fields only: `heroImage`,
   `overrides.navTitle`, `overrides.hideFromNav`, `parent`, `publishedAt`. Use
   `overrides.navTitle` for a different sidebar label.

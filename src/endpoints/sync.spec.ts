@@ -3316,6 +3316,145 @@ describe('sync diagnostics (payload-markdown renderer, links and anchors)', () =
     expect(items(result.json).map((item) => item.code)).toEqual(['broken_link', 'broken_anchor'])
   })
 
+  describe('references across pages (:ref, set indexes, outlines)', () => {
+    const cli = {
+      content: [
+        '# CLI',
+        '',
+        '::docs-table[orbit prune]{kind="options"}',
+        '| Option | Summary |',
+        '| --- | --- |',
+        '| `--mode` | How to prune. :since[1.5] |',
+        '| `--keep` | Versions to keep. |',
+        '',
+      ].join('\n'),
+      path: 'reference/cli.md',
+    }
+    const guide = (body: string) => ({ content: `# Guide\n\n${body}\n`, path: 'guide.md' })
+    const referenceManifest = (files: Array<{ content: string; path: string }>, overrides: Record<string, unknown> = {}) =>
+      createManifest({ ...buildDocsManifest({ files, sourceId: 'main-docs' }), ...overrides })
+
+    it('resolves a :ref to another page of the docs set; a broken one is reported like a broken link', async () => {
+      const result = await call({
+        body: JSON.stringify(referenceManifest([cli, guide('Set :ref[prune --mode], not :ref[orbit prune --nope].')])),
+      })
+
+      expect(result.response.status).toBe(200)
+      expect(items(result.json)).toEqual([
+        expect.objectContaining({
+          code: 'unresolved-ref',
+          column: 29,
+          line: 3,
+          message: expect.stringMatching(/"orbit prune --nope"/),
+          path: 'guide.md',
+          severity: 'warning',
+        }),
+      ])
+    })
+
+    it('A broken `:ref` fails a sync', async () => {
+      const payload = Object.assign(createMockPayload(), { db: { updateOne: vi.fn() } })
+      const sync = await call({
+        body: JSON.stringify(
+          referenceManifest([cli, guide('See :ref[orbit prune --nope].')], { checks: { strict: true }, mode: 'sync', version: 2 }),
+        ),
+        endpointOptions: { allowWrites: true },
+        payload,
+      })
+
+      expect(sync.response.status).toBe(422)
+      expect(sync.json).toMatchObject({
+        diagnostics: { passed: false, strict: true },
+        error: {
+          code: 'diagnostics_failed',
+          issues: [expect.objectContaining({ code: 'unresolved-ref', message: expect.stringMatching(/^line 3:5: /), path: 'guide.md' })],
+        },
+      })
+      expect(payload.create).not.toHaveBeenCalledWith(expect.objectContaining({ collection: 'docs' }))
+      expect(payload.db.updateOne).not.toHaveBeenCalled()
+
+      // The same sync with the reference fixed goes through.
+      const fixed = await call({
+        body: JSON.stringify(
+          referenceManifest([cli, guide('See :ref[orbit prune --mode].')], { checks: { strict: true }, mode: 'sync', version: 2 }),
+        ),
+        endpointOptions: { allowWrites: true },
+        payload: Object.assign(createMockPayload(), { db: { updateOne: vi.fn() } }),
+      })
+
+      expect(fixed.response.status).toBe(200)
+      expect(fixed.json.diagnostics).toMatchObject({ counts: { error: 0, warning: 0 }, passed: true })
+    })
+
+    it('stores each page outline (headings and entries) with the docs it writes', async () => {
+      const payload = Object.assign(createMockPayload(), { db: { updateOne: vi.fn() } })
+      const sync = await call({
+        body: JSON.stringify(referenceManifest([cli, guide('See :ref[orbit prune --mode].')], { mode: 'sync' })),
+        endpointOptions: { allowWrites: true },
+        payload,
+      })
+
+      expect(sync.response.status).toBe(200)
+
+      const written = (payload.create.mock.calls as Array<[{ collection: string; data: Record<string, unknown> }]>)
+        .map(([args]) => args)
+        .filter((args) => args.collection === 'docs')
+      const outlineOf = (sourcePath: string) => written.find((args) => args.data.sourcePath === sourcePath)?.data.outline
+
+      expect(outlineOf('reference/cli.md')).toEqual({
+        entries: [
+          expect.objectContaining({
+            id: 'orbit-prune-mode',
+            name: '--mode',
+            key: '--mode',
+            kind: 'option',
+            since: '1.5',
+            summary: 'How to prune. 1.5',
+            table: { caption: 'orbit prune', entry: 'option', kind: 'options' },
+          }),
+          expect.objectContaining({ id: 'orbit-prune-keep', name: '--keep' }),
+        ],
+        headings: [{ id: 'cli', depth: 1, text: 'CLI' }],
+        version: 1,
+      })
+      expect(outlineOf('guide.md')).toEqual({ entries: [], headings: [{ id: 'guide', depth: 1, text: 'Guide' }], version: 1 })
+    })
+
+    it('indexes an unchanged page a reference needs, and writes its outline only', async () => {
+      // reference/cli.md was synced before outlines existed: same content, no outline.
+      const existingDocs = [existingDoc('reference/cli.md', '/main-docs/reference/cli', cli.content)]
+      const payload = Object.assign(createMockPayload({ existingDocs }), { db: { updateOne: vi.fn() } })
+      const sync = await call({
+        body: JSON.stringify(referenceManifest([cli, guide('See :ref[orbit prune --keep].')], { mode: 'sync' })),
+        endpointOptions: { allowWrites: true },
+        payload,
+      })
+
+      expect(sync.response.status).toBe(200)
+      expect(sync.json.diagnostics).toMatchObject({ counts: { error: 0, warning: 0 }, scope: 'changed' })
+      expect(payload.db.updateOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'doc-reference/cli.md',
+          collection: 'docs',
+          data: { outline: expect.objectContaining({ entries: expect.arrayContaining([expect.objectContaining({ id: 'orbit-prune-keep' })]) }) },
+        }),
+      )
+      expect(payload.update).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'doc-reference/cli.md' }))
+    })
+
+    it('checks :::index{scope="set"} as a page index, without scope or index-empty findings', async () => {
+      const result = await call({
+        body: JSON.stringify(
+          referenceManifest([cli, guide(':::index[All options]{kind="option" scope="set"}\n:::\n\n:::index{scope="page"}\n:::')]),
+        ),
+      })
+
+      expect(result.response.status).toBe(200)
+      // The page-scope index of a page without entries is still reported.
+      expect(items(result.json)).toEqual([expect.objectContaining({ code: 'index-empty', line: 6, severity: 'info' })])
+    })
+  })
+
   it('rejects invalid checks objects as invalid manifests', async () => {
     const result = await call({ body: JSON.stringify(manifest({ checks: { strict: 'yes' } })) })
 

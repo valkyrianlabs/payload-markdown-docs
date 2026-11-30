@@ -724,6 +724,60 @@ describe('docs asset endpoints', () => {
     expect(text).toContain('# Codex Skill\n\nUse the docs workflow.')
   })
 
+  it('writes llms-full.txt references from the stored outlines: :ref links, indexes, a reference index', async () => {
+    const endpoint = createDocsAssetsEndpoints({}).find((item) => item.path === '/:routeBase*/llms-full.txt')
+    const mode = {
+      id: 'orbit-prune-mode',
+      name: '--mode',
+      depth: 0,
+      key: '--mode',
+      kind: 'option',
+      path: ['--mode'],
+      since: '1.5',
+      summary: 'How to prune.',
+      table: { caption: 'orbit prune', entry: 'option', kind: 'options' },
+    }
+    const payload = createMockPayload({
+      docs: [
+        {
+          id: 'doc-1',
+          content: '# Guide\n\nSet :ref[prune --mode]; :ref[unknown] stays text.\n\n:::index{kind="option" scope="set"}\n:::',
+          docsSet: 'docs-set-1',
+          order: 0,
+          outline: { entries: [], headings: [{ id: 'guide', depth: 1, text: 'Guide' }], version: 1 },
+          route: '/docs',
+          sourcePath: 'index.md',
+          sync: { archived: false },
+          title: 'Guide',
+        },
+        {
+          id: 'doc-2',
+          content: '# CLI\n',
+          docsSet: 'docs-set-1',
+          order: 1,
+          outline: { entries: [mode], headings: [], version: 1 },
+          route: '/docs/cli',
+          sourcePath: 'cli.md',
+          sync: { archived: false },
+          title: 'CLI',
+        },
+      ],
+      docsSets: [{ id: 'docs-set-1', slug: 'docs', title: 'Docs' }],
+    })
+    const response = await endpoint?.handler(
+      createRequest({ payload, routeParams: { routeBase: ['docs'] }, url: 'https://example.com/docs/llms-full.txt' }),
+    )
+    const text = await response?.text()
+
+    expect(response?.status).toBe(200)
+    expect(text).toContain('Set [`prune --mode`](/docs/cli#orbit-prune-mode); unknown stays text.')
+    expect(text).toContain('[CLI](/docs/cli) · orbit prune\n\n- [`--mode`](/docs/cli#orbit-prune-mode) — How to prune.')
+    expect(text).not.toContain(':::index')
+    expect(text).toContain(
+      '## Reference Index\n\n- `orbit prune --mode` (option, since 1.5): How to prune. https://example.com/docs/cli#orbit-prune-mode',
+    )
+  })
+
   it('generates product-nested docs-set llms.txt from the product route', async () => {
     const endpoint = createDocsAssetsEndpoints({}).find(
       (item) => item.path === '/:routeBase*/llms.txt',

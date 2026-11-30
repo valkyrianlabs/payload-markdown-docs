@@ -12,6 +12,7 @@ import type {
 } from './types.js'
 
 import { getPayloadDraftStatus, isVisibleToReader } from '../payload/visibility.js'
+import { parseDocsOutline } from '../references/outline.js'
 import {
   type DocsGroupsById,
   getDocsGroupRoutePath,
@@ -243,6 +244,7 @@ export const toResolvedDocsRecord = ({
 
   const sync = isRecord(doc.sync) ? doc.sync : undefined
   const status = getPayloadDraftStatus(doc)
+  const outline = parseDocsOutline(doc.outline)
 
   return {
     id,
@@ -255,6 +257,7 @@ export const toResolvedDocsRecord = ({
     heroImage: toHeroImage(doc.heroImage),
     navTitle: getOptionalString(doc, 'navTitle'),
     order: getOptionalNumber(doc, 'order') ?? 0,
+    ...(outline ? { outline } : {}),
     overrides: toOverrides(doc.overrides),
     route: normalizeRoutePath(route),
     sourceHash: getOptionalString(doc, 'sourceHash'),

@@ -1,6 +1,8 @@
 import type { PayloadRequest } from 'payload'
 
 import type { DocsSetPayloadOperations, ResolvedDocsSet } from '../payload/index.js'
+import type { DocsReferencePage } from '../references/match.js'
+import type { DocsOutline } from '../references/outline.js'
 import type { SkillBundle, SkillBundleAsset } from '../skillBundles.js'
 
 import { findAllDocsSets } from '../payload/index.js'
@@ -9,6 +11,8 @@ import {
   isPublicDocsRecord,
   notArchivedWhere,
 } from '../payload/visibility.js'
+import { parseDocsOutline } from '../references/outline.js'
+import { referencesToMarkdown } from '../references/text.js'
 import { rewritePayloadMarkdownDocsLinks } from '../routing/docsLinks.js'
 import { normalizeRoutePath } from '../routing/index.js'
 import { getRelationshipId, getString, isRecord } from '../shared/records.js'
@@ -55,6 +59,8 @@ type LlmsDocRecord = {
   description?: string
   navTitle?: string
   order: number
+  /** Headings and reference entries the sync recorded. */
+  outline?: DocsOutline
   route: string
   sourcePath: string
   title: string
@@ -113,6 +119,7 @@ const toLlmsDocRecord = (doc: unknown, markdownFieldName: string): LlmsDocRecord
 
   const overrides = isRecord(doc.overrides) ? doc.overrides : undefined
   const content = getString(doc[markdownFieldName]) ?? ''
+  const outline = parseDocsOutline(doc.outline)
 
   return {
     content,
@@ -121,6 +128,7 @@ const toLlmsDocRecord = (doc: unknown, markdownFieldName: string): LlmsDocRecord
     description: getString(doc.description),
     navTitle: getString(overrides?.navTitle) ?? getString(doc.navTitle),
     order: getNumber(doc.order) ?? 0,
+    ...(outline ? { outline } : {}),
     route: normalizeRoutePath(route),
     sourcePath,
     title,
@@ -549,6 +557,26 @@ const renderDocsSetLlms = ({
   return `${lines.join('\n').replace(/\n+$/g, '')}\n`
 }
 
+/**
+ * Every reference entry of the docs set (docs-table rows and `:::entry` blocks), one line each:
+ * the name qualified by its table caption, kind and version notes, summary and exact URL.
+ */
+const renderReferenceIndex = ({ origin, pages }: { origin?: string; pages: DocsReferencePage[] }): string[] =>
+  pages.flatMap((page) =>
+    page.outline.entries.map((entry) => {
+      const caption = entry.table?.caption
+      const path = entry.path.join(' ')
+      const name = caption && !path.startsWith(caption) ? `${caption} ${path}` : path
+      const notes = [
+        entry.kind,
+        ...(entry.since ? [`since ${entry.since}`] : []),
+        ...(entry.deprecated ? [entry.deprecated === 'true' ? 'deprecated' : `deprecated ${entry.deprecated}`] : []),
+      ].join(', ')
+
+      return `- \`${compactText(name).replace(/`/g, "'")}\` (${notes})${entry.summary ? `: ${compactText(entry.summary)}` : ''} ${createPublicUrl(origin, page.route)}#${entry.id}`
+    }),
+  )
+
 const renderDocsSetLlmsFull = ({
   data,
   docsSet,
@@ -566,21 +594,40 @@ const renderDocsSetLlmsFull = ({
 
   lines.push(`Canonical URL: ${createPublicUrl(origin, docsSet.routeBase)}`, '')
 
+  const docsSetId = String(docsSet.id)
+  const pages: DocsReferencePage[] = data.docs.flatMap((doc) =>
+    doc.outline ? [{ docsSetId, outline: doc.outline, route: doc.route, title: doc.navTitle ?? doc.title }] : [],
+  )
+
   for (const doc of data.docs) {
+    // Resolve relative and docs-root links exactly like the HTML page (X-6).
+    const markdown = rewritePayloadMarkdownDocsLinks({
+      doc,
+      docsSet,
+      markdown: doc.content.trim(),
+    })
+
     lines.push(
       `## ${compactText(doc.title)}`,
       '',
       `URL: ${createPublicUrl(origin, doc.route)}`,
       `Source: ${doc.sourcePath}`,
       '',
-      // Resolve relative and docs-root links exactly like the HTML page (X-6).
-      rewritePayloadMarkdownDocsLinks({
-        doc,
-        docsSet,
-        markdown: doc.content.trim(),
+      // `:ref` as links and `:::index` as the entry lists the page shows, from the stored outlines.
+      referencesToMarkdown({
+        docsSetId,
+        markdown,
+        page: { docsSetId, outline: doc.outline ?? { entries: [], headings: [], version: 1 }, route: doc.route, title: doc.title },
+        pages,
       }),
       '',
     )
+  }
+
+  const reference = renderReferenceIndex({ origin, pages })
+
+  if (reference.length > 0) {
+    lines.push('## Reference Index', '', ...reference, '')
   }
 
   if (data.skills.length > 0) {

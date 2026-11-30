@@ -1,5 +1,7 @@
+import type { DocsOutline } from '../references/outline.js'
 import type { ExistingDocsRecord } from '../sync/index.js'
 
+import { parseDocsOutline } from '../references/outline.js'
 import { getRecordId, getRelationshipId, isRecord } from '../shared/records.js'
 import { getPayloadDraftStatus } from './visibility.js'
 
@@ -24,6 +26,8 @@ export type ExistingPayloadDocsRecord = {
   id: string
   navTitle?: null | string
   order?: null | number
+  /** The stored page outline (headings and reference entries); undefined when none was recorded. */
+  outline?: DocsOutline
   status?: 'draft' | 'published'
   sync?: {
     archived?: boolean
@@ -67,6 +71,7 @@ const toExistingPayloadDocsRecord = ({
     docsSetId: getRelationshipId(doc.docsSet),
     navTitle: typeof doc.navTitle === 'string' ? doc.navTitle : null,
     order: typeof doc.order === 'number' ? doc.order : null,
+    outline: parseDocsOutline(doc.outline),
     route: doc.route,
     sourceHash: typeof doc.sourceHash === 'string' ? doc.sourceHash : undefined,
     sourcePath: doc.sourcePath,

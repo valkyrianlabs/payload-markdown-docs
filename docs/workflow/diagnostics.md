@@ -38,6 +38,10 @@ reports what it finds next to the plan.
   HTML, which the renderer prefixes with `user-content-` (link to `#user-content-<id>`). A target
   page that this sync did not render is rendered before a fragment is reported.
 
+- **References** (`unresolved-ref`, payload-markdown's code). A `:ref` that names no entry or
+  heading on its page, in the docs set after this sync, or in another published docs set
+  ([Cross-Page References](/workflow/references)).
+
 External URLs (`https:`, `mailto:`, `//host`), images and routes of the site's other docs sets are
 not checked. A broken link that several references use is reported once.
 

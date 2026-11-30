@@ -1,5 +1,13 @@
 import type { CollectionSlug, Payload } from 'payload'
 
+import type { DocsOutline } from '../references/outline.js'
+
+export type { DocsOutline as PayloadMarkdownDocsOutline } from '../references/outline.js'
+export type {
+  DocsOutlineEntry as PayloadMarkdownDocsOutlineEntry,
+  DocsOutlineHeading as PayloadMarkdownDocsOutlineHeading,
+} from '../references/outline.js'
+
 export type PayloadMarkdownDocsFindArgs = Parameters<Payload['find']>[0]
 
 export type PayloadMarkdownDocsReadPayload = Pick<Payload, 'find'>
@@ -24,6 +32,12 @@ export type ResolvePayloadMarkdownDocsRouteOptions = {
    */
   path?: PayloadMarkdownDocsRoutePathInput
   payload: PayloadMarkdownDocsReadPayload
+  /**
+   * Load what cross-page `:ref` and `:::index{scope="set"}` on the page need (the outlines of the
+   * docs set's pages, and of other docs sets for references the set does not resolve). Loaded
+   * only for a page that has either. Default `true`.
+   */
+  references?: boolean
   /**
    * @deprecated Use `path` instead. It accepts both string and string[] route
    * inputs.
@@ -105,6 +119,8 @@ export type ResolvedPayloadMarkdownDocsRecord = {
   id: string
   navTitle?: string
   order: number
+  /** Headings and reference entries the sync recorded (absent before the first sync that rendered the page). */
+  outline?: DocsOutline
   overrides?: PayloadMarkdownDocsOverrides
   route: string
   sourceHash?: string
@@ -123,6 +139,23 @@ export type PayloadMarkdownDocsSidebarItem = {
   sourcePath: string
 }
 
+/** A page that references and set indexes can point to. */
+export type PayloadMarkdownDocsReferencePage = {
+  docsSetId?: string
+  outline: DocsOutline
+  route: string
+  title?: string
+}
+
+/**
+ * What a page's `:ref` and `:::index{scope="set"}` resolve against: the pages of its docs set
+ * in navigation order (the page itself included), then pages of other docs sets that the
+ * page's references may name.
+ */
+export type PayloadMarkdownDocsReferences = {
+  pages: PayloadMarkdownDocsReferencePage[]
+}
+
 export type ResolvedPayloadMarkdownDocsRoute =
   | {
       childGroups: ResolvedPayloadMarkdownDocsGroup[]
@@ -134,6 +167,7 @@ export type ResolvedPayloadMarkdownDocsRoute =
   | {
       doc: ResolvedPayloadMarkdownDocsRecord
       docsSet: ResolvedPayloadMarkdownDocsSet
+      references?: PayloadMarkdownDocsReferences
       route: string
       sidebar: PayloadMarkdownDocsSidebarItem[]
       type: 'doc'
@@ -141,6 +175,7 @@ export type ResolvedPayloadMarkdownDocsRoute =
   | {
       doc?: ResolvedPayloadMarkdownDocsRecord
       docsSet: ResolvedPayloadMarkdownDocsSet
+      references?: PayloadMarkdownDocsReferences
       route: string
       sidebar: PayloadMarkdownDocsSidebarItem[]
       type: 'docsSetIndex'

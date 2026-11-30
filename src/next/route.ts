@@ -23,6 +23,7 @@ import {
   toResolvedDocsRecord,
   toResolvedDocsSet,
 } from './records.js'
+import { loadPayloadMarkdownDocsReferences } from './references.js'
 import { getPayloadMarkdownDocsSidebar } from './sidebar.js'
 
 type ResolvedCollectionSlugs = Required<
@@ -424,27 +425,66 @@ const findGroupIndexRoute = async (
   }
 }
 
-export const resolvePayloadMarkdownDocsRoute = async ({
-  slug,
-  collections: collectionOptions,
-  includeDrafts = false,
-  markdownField = DEFAULT_MARKDOWN_FIELD_NAME,
-  // Route adapter reads plugin-owned generated docs collections server-side.
-  // Access is overridden here, then public visibility is enforced explicitly.
-  overrideAccess = true,
-  path,
-  payload,
-}: ResolvePayloadMarkdownDocsRouteOptions): Promise<null | ResolvedPayloadMarkdownDocsRoute> => {
-  const route = getPayloadMarkdownDocsRoutePath({
-    slug,
-    path,
-  })
+export const resolvePayloadMarkdownDocsRoute = async (
+  options: ResolvePayloadMarkdownDocsRouteOptions,
+): Promise<null | ResolvedPayloadMarkdownDocsRoute> => {
+  const {
+    collections: collectionOptions,
+    includeDrafts = false,
+    markdownField = DEFAULT_MARKDOWN_FIELD_NAME,
+    // Route adapter reads plugin-owned generated docs collections server-side.
+    // Access is overridden here, then public visibility is enforced explicitly.
+    overrideAccess = true,
+    payload,
+    references = true,
+  } = options
   const collections = resolveCollectionSlugs(collectionOptions)
   const lookup = createDocsSetLookup({
     collections,
     includeDrafts,
     overrideAccess,
     payload,
+  })
+  const resolved = await resolveRoute(options, collections, lookup)
+
+  if (!references || !resolved || resolved.type === 'docsGroupIndex' || !resolved.doc?.content) {
+    return resolved
+  }
+
+  const otherDocsSetIds = (await lookup.visible())
+    .map(({ docsSet }) => docsSet.id)
+    .filter((id) => id !== resolved.docsSet.id)
+  const loaded = await loadPayloadMarkdownDocsReferences({
+    collections: collectionOptions,
+    doc: resolved.doc,
+    docsSet: resolved.docsSet,
+    includeDrafts,
+    markdownField,
+    otherDocsSetIds,
+    overrideAccess,
+    payload,
+    sidebar: resolved.sidebar,
+  })
+
+  return loaded ? { ...resolved, references: loaded } : resolved
+}
+
+const resolveRoute = async (
+  {
+    slug,
+    collections: collectionOptions,
+    includeDrafts = false,
+    markdownField = DEFAULT_MARKDOWN_FIELD_NAME,
+    overrideAccess = true,
+    path,
+    payload,
+  }: ResolvePayloadMarkdownDocsRouteOptions,
+  collections: ResolvedCollectionSlugs,
+  lookup: DocsSetLookup,
+): Promise<null | ResolvedPayloadMarkdownDocsRoute> => {
+  const route = getPayloadMarkdownDocsRoutePath({
+    slug,
+    path,
   })
   const docsSet = await findDocsSetByRouteBase(lookup, route)
 

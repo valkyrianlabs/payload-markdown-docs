@@ -137,6 +137,16 @@ export const createDocsCollection = ({
       packageName: payloadMarkdownPackage,
     }),
     {
+      // Written by sync: the headings and reference entries of the page (src/references/outline.ts).
+      name: 'outline',
+      type: 'json',
+      admin: {
+        description: 'Headings and reference entries of the page, recorded by docs sync.',
+        hidden: true,
+        readOnly: true,
+      },
+    },
+    {
       name: 'overrides',
       type: 'group',
       fields: [

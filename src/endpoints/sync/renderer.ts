@@ -7,6 +7,8 @@
 /** The subset of `payload-markdown/render` the sync checks use. */
 export type PayloadMarkdownRenderModule = {
   extractHeadingAnchors: (markdown: string) => Array<{ depth: number; id: string; text: string }>
+  /** The directive spec, with the site's kinds (payload-markdown 1.8.1 and later). */
+  getDirectiveSpec?: (options?: Record<string, unknown>) => unknown
   renderMarkdown: (
     markdown: string,
     config?: Record<string, unknown>,
@@ -19,6 +21,8 @@ export type PayloadMarkdownRenderModule = {
       severity: string
       source: string
     }>
+    /** Reference entries (payload-markdown 1.9 and later). */
+    entries?: unknown[]
     errors: string[]
     headings: Array<{ depth: number; id: string; text: string }>
     links: Array<{ kind: string; url: string }>

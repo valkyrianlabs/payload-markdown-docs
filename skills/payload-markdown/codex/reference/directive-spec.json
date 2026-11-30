@@ -93,8 +93,37 @@
       "marker": ":::endsection"
     }
   ],
+  "codeFences": {
+    "diagnostics": [
+      "unknown-code-meta",
+      "invalid-code-meta"
+    ],
+    "flags": [
+      "nolines",
+      "terminal",
+      "wrap"
+    ],
+    "meta": [
+      "The info string after a fence's language is its meta: whitespace-separated tokens (a quoted value or a {…} group may hold spaces). A fence needs a language to carry meta; use text for a plain block. A usage fence takes no meta.",
+      "title=\"…\" (double or single quotes, or a bare word): a caption above the block. The block renders as <figure data-code-figure class=\"md-code-figure\"><figcaption class=\"md-code-title\">Title</figcaption><pre>…</pre></figure>; the title is text, never HTML. The last title wins; an empty one is no title.",
+      "{3-4}, {1,3-5}: highlighted lines; ins={6}, del={2-3}: inserted and removed lines. Lines are 1-based, ranges inclusive, repeated groups merge; lines past the end of the block are ignored. Marks are classes on the line spans (md-line-highlight, md-line-ins, md-line-del).",
+      "wrap: long lines wrap instead of scrolling (md-code-wrap on the pre). nolines: no line numbers for this block. terminal: a terminal session (see terminal).",
+      "Unknown tokens are ignored and reported as unknown-code-meta; an unknown key=value is reported by its key. A malformed range group ({a-b}, reversed, zero, empty, or past line 10000) or a title with an unterminated quote (title=\"a b) is ignored as a whole and reported as invalid-code-meta. Both are info: fence meta never fails a strict check. Each distinct message is reported once per document, at its first fence.",
+      "A block without meta (or with an empty one) renders exactly as before. With enhanced code blocks off, the title, line marks, wrap and terminal structure are still emitted; nolines is moot (there are no numbers)."
+    ],
+    "rangeKeys": [
+      "del",
+      "ins"
+    ],
+    "terminal": [
+      "A line starting with \"$ \" is a command; a command line ending in \"\\\" continues on the next line (which may continue again); every other line is output.",
+      "The pre carries data-terminal. Commands are highlighted in the fence language without their prompt, which is its own unselectable span (md-terminal-prompt); output lines are plain text (md-terminal-output). Line spans carry md-terminal-command, md-terminal-continuation or md-terminal-output.",
+      "The copy button copies only the commands, without prompts, one per line, continuation lines kept; a terminal block with no command lines copies everything."
+    ]
+  },
   "constraints": [
     "Directive markers are recognised only at the start of a line of a top-level paragraph. Markers inside lists, blockquotes, tables or footnotes render as text and are reported.",
+    "Exception: a source line that starts at column 0 with a valid container marker (:::, :::name…, :::endcol, :::end, :::endsection, or a preset) and that Markdown would read as a body row of a top-level table, or as a lazy continuation line of a paragraph in a top-level list or blockquote, ends that table, list or blockquote and is a directive line; the rest of the document is read as if a blank line preceded it. A marker inside a cell (| ::: |), indented under a list item, after > in a blockquote, or in code is unchanged.",
     "The marker must start the source line as plain text: inline code, emphasis, links, a backslash escape (\\:::) or a character reference never open a directive.",
     "Container syntax is :::name[label]{attributes}; leaf syntax is ::name[label]{attributes} on its own line.",
     "Attributes are written inside {…} as key=\"value\", key=value, bare boolean keys, #id or .class; the block may span lines until the closing }.",
@@ -804,6 +833,10 @@
           "format": "palette"
         },
         {
+          "name": "sync",
+          "type": "string"
+        },
+        {
           "name": "tabTheme",
           "type": "string",
           "themeGroup": "tab"
@@ -857,8 +890,1904 @@
       "labelAttribute": "label",
       "open": ":::tab",
       "supportsAttributes": true
+    },
+    {
+      "name": "docs-table",
+      "attributes": [
+        {
+          "name": "columns",
+          "type": "string"
+        },
+        {
+          "name": "complete",
+          "type": "boolean",
+          "values": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "name": "dense",
+          "type": "boolean",
+          "values": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "name": "details",
+          "type": "enum",
+          "values": [
+            "closed",
+            "open"
+          ]
+        },
+        {
+          "name": "expand",
+          "type": "string"
+        },
+        {
+          "name": "filter",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "keep",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "format": "kind"
+        },
+        {
+          "name": "layout",
+          "type": "enum",
+          "values": [
+            "table",
+            "tree",
+            "list"
+          ]
+        },
+        {
+          "name": "omit",
+          "type": "string"
+        },
+        {
+          "name": "palette",
+          "type": "string",
+          "format": "palette"
+        },
+        {
+          "name": "stack",
+          "type": "enum",
+          "values": [
+            "auto",
+            "never"
+          ]
+        },
+        {
+          "name": "striped",
+          "type": "boolean",
+          "values": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "name": "theme",
+          "type": "string",
+          "themeGroup": "docsTable"
+        },
+        {
+          "name": "tree",
+          "type": "string"
+        }
+      ],
+      "closeLabel": "enddocs-table",
+      "closeMarkers": [
+        ":::"
+      ],
+      "description": "Reference table: rows from a wrapped pipe table and/or :::entry blocks (joined by name), typed fields, row anchors, and table, tree or list layout. ::docs-table directly above a pipe table is the one-line form.",
+      "forms": [
+        "container",
+        "leaf"
+      ],
+      "kind": "container",
+      "leaf": {
+        "open": "::docs-table",
+        "wraps": "table"
+      },
+      "open": ":::docs-table",
+      "supportsAttributes": true
+    },
+    {
+      "name": "entry",
+      "attributes": [
+        {
+          "name": "aliases",
+          "type": "string"
+        },
+        {
+          "name": "args",
+          "type": "string"
+        },
+        {
+          "name": "default",
+          "type": "string"
+        },
+        {
+          "name": "deprecated",
+          "type": "string"
+        },
+        {
+          "name": "fact",
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "format": "kind"
+        },
+        {
+          "name": "open",
+          "type": "boolean",
+          "values": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "name": "palette",
+          "type": "string",
+          "format": "palette"
+        },
+        {
+          "name": "required",
+          "type": "boolean",
+          "values": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "name": "shipped",
+          "type": "string"
+        },
+        {
+          "name": "since",
+          "type": "string"
+        },
+        {
+          "name": "summary",
+          "type": "string"
+        },
+        {
+          "name": "theme",
+          "type": "string",
+          "themeGroup": "entry"
+        },
+        {
+          "name": "type",
+          "type": "string"
+        }
+      ],
+      "closeLabel": "endentry",
+      "closeMarkers": [
+        ":::"
+      ],
+      "description": "One documented thing (a command, option, config key, endpoint, …): a row inside :::docs-table (nested entries are child rows), or a reference block of its own. Attributes other than kind, fact, id, open, theme and palette are fields.",
+      "kind": "container",
+      "open": ":::entry",
+      "openAttributes": true,
+      "supportsAttributes": true
+    },
+    {
+      "name": "related",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "palette",
+          "type": "string",
+          "format": "palette"
+        },
+        {
+          "name": "theme",
+          "type": "string",
+          "themeGroup": "related"
+        },
+        {
+          "name": "title",
+          "default": "Related",
+          "type": "string"
+        }
+      ],
+      "closeLabel": "endrelated",
+      "closeMarkers": [
+        ":::"
+      ],
+      "description": "A list of links rendered as compact cards: each list item is one card, its first link the title and target, the rest of the item the description. The [Title] is a label (default \"Related\"), not a heading.",
+      "kind": "container",
+      "labelAttribute": "title",
+      "open": ":::related",
+      "supportsAttributes": true
+    },
+    {
+      "name": "index",
+      "attributes": [
+        {
+          "name": "deprecated",
+          "type": "boolean",
+          "values": [
+            "true",
+            "false"
+          ]
+        },
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "palette",
+          "type": "string",
+          "format": "palette"
+        },
+        {
+          "name": "since",
+          "type": "string"
+        },
+        {
+          "name": "sort",
+          "default": "source",
+          "type": "enum",
+          "values": [
+            "source",
+            "name"
+          ]
+        },
+        {
+          "name": "theme",
+          "type": "string",
+          "themeGroup": "index"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        }
+      ],
+      "closeLabel": "endindex",
+      "closeMarkers": [
+        ":::"
+      ],
+      "description": "Generated index of the reference entries on this page (docs-table rows and :::entry blocks), filtered by kind, since and deprecated: links to the entries with their summaries. Closed immediately, like :::toc.",
+      "kind": "container",
+      "labelAttribute": "title",
+      "open": ":::index",
+      "supportsAttributes": true
+    },
+    {
+      "name": "usage",
+      "attributes": [],
+      "closeMarkers": [],
+      "description": "CLI synopsis that wraps at group boundaries with a hanging indent; options link to their reference-table rows. A ```usage fence is the multi-line form.",
+      "kind": "leaf",
+      "open": "::usage",
+      "supportsAttributes": false
+    },
+    {
+      "name": "exchange",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "palette",
+          "type": "string",
+          "format": "palette"
+        },
+        {
+          "name": "theme",
+          "type": "string",
+          "themeGroup": "exchange"
+        },
+        {
+          "name": "title",
+          "type": "string"
+        }
+      ],
+      "closeLabel": "endexchange",
+      "closeMarkers": [
+        ":::"
+      ],
+      "description": "Request and response(s): the first code block is the request, the others its responses; side by side when wide, stacked when narrow, with status and method badges read from the block titles.",
+      "kind": "container",
+      "labelAttribute": "title",
+      "open": ":::exchange",
+      "supportsAttributes": true
     }
   ],
+  "docsTable": {
+    "bindings": {
+      "id": {
+        "full": "^[A-Za-z0-9][A-Za-z0-9_.-]*:\\S(.*\\S)?$",
+        "relative": "A value without \":\" is relative: from + joiner + value."
+      },
+      "attributes": {
+        "complete": "docs-table: a boolean (bare, true/false, yes/no, on/off). Opts in to an error for source rows the table does not list. Requires from.",
+        "fact": "entry: an explicit fact id, full (\"<source>:<id>\") or relative to the table's from.",
+        "from": "docs-table: \"<source>:\" or \"<source>:<prefix>\"; source matches [A-Za-z0-9][A-Za-z0-9_.-]*. Rows bind implicitly to from + key.",
+        "keep": "docs-table: comma-separated \"<row key>:<field>\" items (split at the last \":\"): cells whose authored value wins over the source.",
+        "omit": "docs-table: comma-separated row keys deliberately left out of a complete table. Requires from."
+      },
+      "comparison": {
+        "absent": "A field the source does not have is accepted whatever the cell says (it is the author's). Absent is not the same as an explicit empty value.",
+        "booleans": {
+          "false": [
+            "false",
+            "no",
+            "off"
+          ],
+          "true": [
+            "true",
+            "yes",
+            "on"
+          ]
+        },
+        "null": "An explicit null in the source matches a blank cell or one of the kind's empty marks.",
+        "prose": "Fields the kind marks as prose (summary) are never compared.",
+        "value": "Cells compare by value, not text: the cell's plain text with code marks, emphasis markers and backslash escapes removed, character references decoded and whitespace collapsed (the \"values\" of an entry). Numbers compare numerically when both sides are numbers."
+      },
+      "factColumn": "A table column headed \"fact\" (case-insensitive) holds explicit ids, full or relative to from. It is never rendered; a blank fact cell leaves the row to implicit binding.",
+      "implicit": [
+        "A row of a table with from binds to from + joiner + key unless it has an explicit fact. Synthetic tree parents (rows the table creates for a tree but does not write) are never bound.",
+        "joiner is \"\" when from ends with \":\", else the table's tree separator when it has one, else a single space.",
+        "key is the row's path with \"<…>\" positionals removed from each segment and whitespace collapsed, joined with the tree separator (or a space).",
+        "Bindings are optional at every level: a table without from is not bound, a bound table may hold rows without a fact, and a bound row may have blank cells.",
+        "Rows of one table without an explicit fact that share a key (for example \"set <a>\" and \"set <b>\") are duplicate-key; an explicit fact on one of them resolves it."
+      ],
+      "unbound": {
+        "marker": "-",
+        "rule": "A fact cell or fact attribute whose value is exactly \"-\" marks a row the author adds on purpose: it has no explicit id and no implicit id, is never duplicate-key and never invalid-binding, and pmdocs facts neither reports it as unknown-fact nor counts it for complete."
+      }
+    },
+    "defaultKind": "generic",
+    "diagnostics": [
+      "docs-table-no-table",
+      "docs-table-multiple-tables",
+      "duplicate-entry",
+      "entry-field-conflict",
+      "unknown-kind",
+      "unknown-column",
+      "invalid-binding",
+      "entry-outside-table-with-children",
+      "docs-table-too-deep",
+      "duplicate-key",
+      "entry-unmatched",
+      "invalid-id",
+      "entry-attribute-typo"
+    ],
+    "entry": {
+      "reservedAttributes": [
+        "class",
+        "fact",
+        "id",
+        "kind",
+        "open",
+        "palette",
+        "theme"
+      ]
+    },
+    "fieldRenders": [
+      "badge",
+      "boolean",
+      "code",
+      "markdown",
+      "type"
+    ],
+    "ids": [
+      "A row id is slug(prefix) + \"-\" + slug(path joined by spaces); prefix is the table's #id, else its caption; without either the id is slug(path). A path with no ASCII letters or digits slugs to \"entry\".",
+      "slug: lowercase; remove quotes; replace runs of characters other than a-z and 0-9 with \"-\"; trim \"-\".",
+      "Ids are made unique per render like heading ids (-1, -2, … on collision, ids already in the document are taken). #id on an :::entry overrides its id; ids never depend on row position or on fact.",
+      "#id on a docs-table or an :::entry is slugged like generated ids and must start with a letter (\"id-\" is put in front otherwise); when the authored value had to change, invalid-id is reported. A value with no letters or digits is ignored (invalid-id).",
+      "A row with a detail has a detail row with id \"<row id>--detail\" and a row header with id \"<row id>--name\"; in layout list, a block with children has a children container \"<row id>--children\". Rows without a detail (or without children) reserve no companion ids."
+    ],
+    "kinds": {
+      "commands": {
+        "description": "Commands with their arguments; options nest under them.",
+        "columns": [
+          "name",
+          "summary"
+        ],
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "command",
+        "entryKinds": [
+          {
+            "kind": "option",
+            "prefix": "-"
+          }
+        ],
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "name": {
+            "label": "Command",
+            "prose": false,
+            "render": "code"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "summary",
+              "description",
+              "meaning",
+              "what it does"
+            ],
+            "label": "Summary",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "tree"
+      },
+      "env": {
+        "description": "Environment variables.",
+        "columns": [
+          "name",
+          "default",
+          "summary"
+        ],
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "env",
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "name": {
+            "label": "Variable",
+            "prose": false,
+            "render": "code"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "summary",
+              "description",
+              "meaning",
+              "what it does"
+            ],
+            "label": "Summary",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "table"
+      },
+      "errors": {
+        "description": "Error codes.",
+        "columns": [
+          "name",
+          "summary"
+        ],
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "error",
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "name": {
+            "label": "Code",
+            "prose": false,
+            "render": "code"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "summary",
+              "description",
+              "meaning",
+              "what it does"
+            ],
+            "label": "Summary",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "table"
+      },
+      "exit-codes": {
+        "description": "Process exit codes.",
+        "columns": [
+          "name",
+          "summary"
+        ],
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "exit-code",
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "name": {
+            "label": "Code",
+            "prose": false,
+            "render": "code"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "summary",
+              "description",
+              "meaning",
+              "what it does"
+            ],
+            "label": "Summary",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "table"
+      },
+      "fields": {
+        "description": "Configuration keys and structure fields, nested by \".\".",
+        "columns": [
+          "name",
+          "type",
+          "default",
+          "summary"
+        ],
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "field",
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "name": {
+            "label": "Key",
+            "prose": false,
+            "render": "code"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "summary",
+              "description",
+              "meaning",
+              "what it does"
+            ],
+            "label": "Summary",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "tree",
+        "tree": "."
+      },
+      "generic": {
+        "description": "Columns exactly as authored.",
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "entry",
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "name": {
+            "label": "Name",
+            "prose": false,
+            "render": "code"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "summary",
+              "description",
+              "meaning",
+              "what it does"
+            ],
+            "label": "Summary",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "table"
+      },
+      "matrix": {
+        "description": "Support matrices: yes, no and partial cells become labelled marks.",
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "row",
+        "fields": {
+          "*": {
+            "label": "*",
+            "prose": false,
+            "render": "boolean"
+          },
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "name": {
+            "label": "Name",
+            "prose": false,
+            "render": "markdown"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "summary",
+              "description",
+              "meaning",
+              "what it does"
+            ],
+            "label": "Summary",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "table"
+      },
+      "options": {
+        "description": "Command-line options and flags.",
+        "columns": [
+          "name",
+          "type",
+          "default",
+          "summary"
+        ],
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "option",
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "name": {
+            "label": "Name",
+            "prose": false,
+            "render": "code"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "summary",
+              "description",
+              "meaning",
+              "what it does"
+            ],
+            "label": "Summary",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "table"
+      },
+      "params": {
+        "description": "Positional and API parameters.",
+        "columns": [
+          "name",
+          "type",
+          "required",
+          "summary"
+        ],
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "param",
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "name": {
+            "label": "Name",
+            "prose": false,
+            "render": "code"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "summary",
+              "description",
+              "meaning",
+              "what it does"
+            ],
+            "label": "Summary",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "table"
+      },
+      "paths": {
+        "description": "Files and directories, nested by \"/\".",
+        "columns": [
+          "name",
+          "owner",
+          "mode",
+          "summary"
+        ],
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "path",
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "mode": {
+            "aliases": [
+              "mode",
+              "permissions"
+            ],
+            "label": "Mode",
+            "prose": false,
+            "render": "code"
+          },
+          "name": {
+            "label": "Path",
+            "prose": false,
+            "render": "code"
+          },
+          "owner": {
+            "aliases": [
+              "owner"
+            ],
+            "label": "Owner",
+            "prose": false,
+            "render": "code"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "purpose"
+            ],
+            "label": "Purpose",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "tree",
+        "tree": "/"
+      },
+      "problems": {
+        "description": "Symptoms with their cause and fix.",
+        "columns": [
+          "name",
+          "cause",
+          "fix"
+        ],
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "problem",
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "cause": {
+            "aliases": [
+              "cause",
+              "reason"
+            ],
+            "label": "Cause",
+            "prose": false,
+            "render": "markdown"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "fix": {
+            "aliases": [
+              "fix",
+              "solution",
+              "resolution"
+            ],
+            "label": "Fix",
+            "prose": false,
+            "render": "markdown"
+          },
+          "name": {
+            "aliases": [
+              "symptom",
+              "problem"
+            ],
+            "label": "Symptom",
+            "prose": false,
+            "render": "markdown"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "summary",
+              "description",
+              "meaning",
+              "what it does"
+            ],
+            "label": "Summary",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "list"
+      },
+      "returns": {
+        "description": "Return values.",
+        "columns": [
+          "name",
+          "summary"
+        ],
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "return",
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "name": {
+            "label": "Value",
+            "prose": false,
+            "render": "code"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "summary",
+              "description",
+              "meaning",
+              "what it does"
+            ],
+            "label": "Summary",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "table"
+      },
+      "terms": {
+        "description": "Glossary terms and definitions.",
+        "columns": [
+          "name",
+          "summary"
+        ],
+        "empty": [
+          "—",
+          "–",
+          "-"
+        ],
+        "entry": "term",
+        "fields": {
+          "aliases": {
+            "aliases": [
+              "aliases",
+              "alias"
+            ],
+            "label": "Aliases",
+            "prose": false,
+            "render": "code"
+          },
+          "args": {
+            "aliases": [
+              "args",
+              "arguments"
+            ],
+            "inline": true,
+            "label": "Arguments",
+            "prose": false,
+            "render": "code"
+          },
+          "default": {
+            "aliases": [
+              "default",
+              "default value",
+              "defaults"
+            ],
+            "label": "Default",
+            "prose": false,
+            "render": "code"
+          },
+          "deprecated": {
+            "aliases": [
+              "deprecated"
+            ],
+            "label": "Deprecated",
+            "prose": false,
+            "render": "badge"
+          },
+          "name": {
+            "label": "Term",
+            "prose": false,
+            "render": "markdown"
+          },
+          "required": {
+            "aliases": [
+              "required"
+            ],
+            "label": "Required",
+            "prose": false,
+            "render": "boolean"
+          },
+          "shipped": {
+            "aliases": [
+              "shipped",
+              "packaged"
+            ],
+            "label": "Shipped",
+            "prose": false,
+            "render": "code"
+          },
+          "since": {
+            "aliases": [
+              "since",
+              "added",
+              "introduced"
+            ],
+            "label": "Since",
+            "prose": false,
+            "render": "badge"
+          },
+          "summary": {
+            "aliases": [
+              "definition"
+            ],
+            "label": "Definition",
+            "prose": true,
+            "render": "markdown"
+          },
+          "type": {
+            "aliases": [
+              "type",
+              "types",
+              "value type"
+            ],
+            "label": "Type",
+            "prose": false,
+            "render": "type"
+          }
+        },
+        "layout": "list"
+      }
+    },
+    "output": [
+      "renderMarkdownDocument returns entries: tables in the order they start in the source, each table's rows in tree order; standalone entries at their marker.",
+      "Each entry: id, name, path, depth, kind, key, fields (as authored; blank is \"\", absent fields are left out), values (comparable values of fields), summary (as authored), fact (explicit binding, resolved against from), parent, line, synthetic, table { caption, id, kind, from }."
+    ],
+    "rows": [
+      "A docs-table holds at most one pipe table and any number of :::entry blocks, in any order. Other Markdown is not a row: what comes before the first row source renders above the table, the rest below. Further pipe tables render as plain tables (docs-table-multiple-tables).",
+      "::docs-table[Caption]{…} directly above a pipe table (with or without a blank line between) is the container form around that table. Not followed by a table it is docs-table-no-table and renders as text.",
+      "A table row is an entry: the first column is its name, the other headers map to fields through the kind's aliases (case-insensitive), else the header's slug. A column headed \"fact\" is the explicit binding and is never rendered. Rows whose cells are all blank are skipped; cells beyond the header are ignored.",
+      "An entry's first paragraph is its summary; the rest of its body is its detail. Attributes other than the reserved ones are fields; code and type fields are literal text, others inline Markdown.",
+      "Names compare as plain text (code marks stripped) with whitespace collapsed. An :::entry whose path equals a row's path joins it: its attributes add fields, its body becomes the detail (its first paragraph is the summary only when the row's summary is blank or missing). A field stated in both with different values is entry-field-conflict; the cell is rendered.",
+      "tree=\"<sep>\" splits names into a path and creates missing parents (synthetic rows). Nested :::entry blocks are child rows; a nested entry's path is its parent's path plus its own split name. Both combine.",
+      "The same path twice in one table is duplicate-entry; both render, joins and links use the first.",
+      "Column order: columns=\"a,b\" (name always first; unknown keys are unknown-column), else the table's headers as authored, else (entries only) the kind's default columns that some entry fills.",
+      "expand=\"all|none|N\" governs child rows only: in layout tree, rows deeper than N are rendered hidden (none = 0); the default is all. details=\"closed|open\" sets whether detail rows start collapsed (closed, the default) or expanded; open (bare or true) or open=\"false\" on an :::entry overrides it for that row. Hidden rows are shown when scripting is unavailable and when printing; with scripting, the client component (MarkdownRendererClient) and the stylesheet are needed to toggle them, as for tabs. details=\"open\" with the default expand gives fully static output.",
+      "A type field splits into alternatives at every \"|\" (a type cannot hold a literal \"|\"); blank alternatives are dropped.",
+      "A summary=\"…\" attribute on an :::entry (inline Markdown) is its summary when its body does not start with a paragraph.",
+      "Paths deeper than 16 levels are cut: segments past the 15th are joined (with the tree separator, else a space) into the 16th, so the row attaches under its deepest allowed ancestor; docs-table-too-deep is reported once per table.",
+      "In a name cell, inline HTML shaped like a placeholder (<word> or <word-word>) is literal text, as in an :::entry label, so \"set <remote>\" names the same row in both forms.",
+      "An :::entry directly inside a docs-table whose pipe table has rows, matching none of them, is still added as a new row and reported as entry-unmatched (info). An entry attribute one edit away from kind, fact, open, theme or palette that the kind does not know as a field is entry-attribute-typo (info). Info diagnostics never fail a strict check.",
+      "An :::entry outside a docs-table is a reference block of its own; one with child entries is entry-outside-table-with-children (they render as separate blocks)."
+    ]
+  },
+  "exchange": {
+    "badges": [
+      "A block title (fence title=\"…\") starting with a three-digit HTTP status gets a status badge classed by range: vl-md-exchange-status--1xx … --5xx.",
+      "A title starting with an HTTP method gets a method badge (vl-md-exchange-method--post, …). A request block whose title starts with neither gets the method of its first line when that line reads METHOD /path (or a URL, or *).",
+      "Badges wrap the start of the caption, so its text is unchanged; a method read from the first line is put in front of the title. Untitled blocks get no badge."
+    ],
+    "diagnostics": [
+      "exchange-needs-pair"
+    ],
+    "methods": [
+      "GET",
+      "HEAD",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE",
+      "OPTIONS",
+      "TRACE",
+      "CONNECT"
+    ],
+    "panes": [
+      ":::exchange[Title]{#id theme palette} pairs the code blocks directly inside it: the first is the request pane, the others its response panes. A usage fence is not a pane. Other Markdown renders above the panes, in source order.",
+      "The [Title] (or title attribute) is a label, not a heading: it never enters the TOC or the heading ids.",
+      "Output: <div data-directive=\"exchange\" class=\"vl-md-exchange\" data-panes=\"N\">, then div.vl-md-exchange-title, div.vl-md-exchange-body, div.vl-md-exchange-panes holding div.vl-md-exchange-pane--request and div.vl-md-exchange-responses of div.vl-md-exchange-pane--response. Side by side when the container is wide, stacked when it is narrow; without CSS: the title, then the blocks in order.",
+      "Fewer than two code blocks directly inside is exchange-needs-pair; it still renders what it has."
+    ]
+  },
   "headings": {
     "slug": [
       "Lowercase; remove quotes; replace every run of characters other than a-z and 0-9 with \"-\"; trim \"-\"; an empty result becomes \"section\".",
@@ -884,7 +2813,145 @@
       ]
     ]
   },
+  "index": {
+    "diagnostics": [
+      "index-empty",
+      "index-has-content"
+    ],
+    "rules": [
+      ":::index lists the reference entries of the page (docs-table rows and standalone :::entry blocks, in document order; synthetic tree parents are left out) as links to their row ids, the name as code and the summary as plain text. It is closed right after its marker; authored content inside renders after the list (index-has-content).",
+      "kind=\"a, b\" keeps entries whose kind is one of the values; a table kind name stands for its row kind (commands = command). since=\"x\" keeps entries whose since field equals x. deprecated keeps entries whose deprecated field is set (not blank, not the kind's empty mark, not false). Filters combine.",
+      "sort=\"source\" (default) keeps document order; sort=\"name\" sorts by name. When the matches come from more than one table, they are grouped under each table's caption (standalone entries form one group without a caption); groups always stay in the order they first appear in the document, and sort=\"name\" sorts the items within each group.",
+      "A summary is shown as plain text: inline Markdown and inline directives (:since[…], :kbd[…], :ref[…], …) are reduced to their text, as everywhere text is derived.",
+      "No match renders a \"No entries.\" line and reports index-empty (info). Page scope only: entries of other pages are not listed."
+    ],
+    "sorts": [
+      "source",
+      "name"
+    ]
+  },
+  "inline": {
+    "diagnostics": {
+      "codes": [
+        "malformed-inline-directive",
+        "unknown-inline-attribute",
+        "empty-inline-label",
+        "invalid-binding",
+        "blank-fact",
+        "unresolved-ref",
+        "ambiguous-ref",
+        "ref-resolve-failed"
+      ],
+      "info": [
+        "blank-fact",
+        "ambiguous-ref"
+      ]
+    },
+    "fact": {
+      "id": "^[A-Za-z0-9][A-Za-z0-9_.-]*:\\S(.*\\S)?$",
+      "defaultField": "value",
+      "field": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+      "rules": [
+        "id is required and must be a full fact id (<source>:<id>, the pattern in id); field is optional, a field name matching field, and defaults to value. Violations are invalid-binding (warning).",
+        "The label is the value as written. Its comparable value is its plain text with code marks, emphasis markers and escapes removed, references decoded and whitespace collapsed, exactly as for a docs-table cell; a :fact inside a cell makes the cell compare as its label.",
+        "An empty label is blank-fact (info): pmdocs facts fill writes the value.",
+        "The renderer validates the syntax only and never reads facts; pmdocs facts check compares the value with the source."
+      ]
+    },
+    "form": ":name[label]{attributes}",
+    "output": [
+      "kbd: <kbd class=\"vl-md-kbd\"> with one <kbd> per key and a literal \"+\" between keys.",
+      "since: <span class=\"vl-md-version vl-md-since\" data-since=\"<version>\">Since <version></span>. deprecated: <span class=\"vl-md-version vl-md-deprecated\" data-deprecated=\"<version>\">Deprecated in <version></span>, or \"Deprecated\" when the label is empty.",
+      "since, deprecated inside an entry (a docs-table row with its cells and detail, an :::entry body, a standalone :::entry) that does not state the field (absent or blank): the first one sets entries[].fields[since|deprecated] (the label as written) and values (its plain text); a bare :deprecated[] gives \"true\" for both.",
+      "ref: see ref. fact: the label exactly as written, with no element and no trace of the binding.",
+      "Plain text: wherever text is derived from Markdown (heading text and ids, the TOC, entry names, comparable cell values, the render result's text), an inline directive contributes its label's plain text. Fields as authored (raw cells) keep the directive as written."
+    ],
+    "recognition": [
+      "Form: \":\" + a role name + \"[\" + label + \"]\", optionally followed directly by \"{\" + attributes + \"}\". Only the role names in roles are recognised; any other \":word[\" is prose and is never reported.",
+      "Where: prose only (paragraphs, headings, table cells, list items, blockquotes, footnote definitions, emphasis and link text). Never in fenced or indented code blocks, code spans, raw HTML (HTML blocks, tags, comments), autolinks (<url> and bare http://, https:// and www. URLs), link destinations and titles, image alt text, link reference definitions, or directive marker lines.",
+      "A directive marker line is a source line whose content, after whitespace and any list or blockquote prefixes (>, -, +, *, 1., 1)), starts with \"::\" (block directive markers with their [labels] and attributes), and each further line of a block marker's multi-line {…} block.",
+      "Boundary: the source character before \":\" is not a letter, digit, \"_\" or \":\"; the start of a line (after any list or blockquote prefix, which ends in a space or \">\") is a boundary. a:kbd[x], 10:30[1], C::ns[x] and key:value[0] are prose.",
+      "Literal: \":\", the name and \"[\" are written as such in the source. A \":\" preceded by an odd number of backslashes is escaped (\\:kbd[x] is prose); a character reference (&#58;, &colon;, &#91;) is prose; \"\\[\" after the name is prose.",
+      "Label: from \"[\" to the matching \"]\". Unescaped \"[\" and \"]\" balance; brackets in code spans and raw HTML, and escaped brackets (\\[, \\]), do not count. The label may hold inline Markdown and soft line breaks, but it never leaves its paragraph, heading or table cell (in a pipe table each cell, split at unescaped \"|\", is separate) and never runs onto a directive marker line. A label that does not close is malformed-inline-directive; the text stays as written.",
+      "The closing \"]\" must not be inside other inline markup of the label (emphasis, strikethrough, link text): the renderer reports malformed-inline-directive for that. A label whose \"[…]\" Markdown reads as link text (\":ref[x](url)\", or \"[x]\" naming a link reference definition) is a link, not a directive.",
+      "Attributes: \"{\" directly after \"]\" opens a block read from the raw source with the block directives' attribute grammar (key=\"value\", key='value', key=value, bare keys, #id, .class; a backslash escapes inside quotes; braces nest outside quotes; quoted values decode backslash escapes and character references). It must close on the same line and inside the same paragraph or cell, else malformed-inline-directive. It may cover other inline Markdown (a code span or <placeholder> in a quoted value), and nothing inside it is scanned.",
+      "Any other text after \"]\" is ordinary text: \":kbd[x] {y}\" (with a space) has no attributes.",
+      "Empty labels: kbd, since and ref need one (empty-inline-label; the text stays as written); deprecated may be empty; an empty fact is blank-fact (info). Attributes a role does not declare are unknown-inline-attribute (warning); the directive still renders.",
+      "Roles nest inside labels (:ref[:kbd[x]]) and are scanned left to right, outer before inner.",
+      "Line-based implementations scan each line with these rules. A label that does not close on its line may continue on the next line of its paragraph: when the paragraph ends there (a blank line or the end of the document) or the label is in a table cell, it is malformed-inline-directive; otherwise a line-based checker skips it."
+    ],
+    "ref": [
+      "The target is the to attribute (read as inline Markdown: code marks and escapes removed) when it is given, else the label's plain text.",
+      "A target that starts with \"#\" names an id: an entry id (a docs-table row or an :::entry) or a heading id of the page, compared exactly.",
+      "Any other target is compared with every entry of the page except synthetic tree parents. Normalisation (target and entries): \"<…>\" positionals removed, whitespace collapsed, then split into space-separated tokens; comparison is case-sensitive.",
+      "An entry matches with score -1 when the target equals its explicit fact id; with score 0 when the normalised target equals its key; otherwise when the target's tokens equal the last tokens of the entry's sequence (the table caption's tokens, then the tokens of the path joined by spaces) and cover at least the entry's own name (the last path segment). The score is then the number of sequence tokens before the matched ones.",
+      "The lowest score wins. Several entries with the lowest score are ambiguous-ref (info): the first in document order is used.",
+      "With no match on the page the host is asked (resolve.ref(target), sync or async), once per target and render; a result with a safe href (relative, or an allowed protocol) is used, its title too. A resolver that throws or rejects is ref-resolve-failed (warning). Otherwise unresolved-ref (warning; the message says when the host's href was rejected as unsafe). In both cases the label renders as plain inline content.",
+      "Without a resolve.ref in the render config (the MCP markdownValidate and markdownWrite tools use the site's), every off-page reference is unresolved-ref. The editor linter never asks a host; it takes externalRefs: true to leave such references out.",
+      "A resolved reference renders <a class=\"vl-md-ref\" href=\"#id\" title=\"…\">label</a>: an entry's title is its summary as plain text; a heading has no title. A label that is plain text and names the target itself (no to) is wrapped in <code>; any other label renders as written. Inside a link the reference renders its label without an anchor."
+    ],
+    "roles": [
+      {
+        "name": "kbd",
+        "attributes": [],
+        "description": "Key caps: one key per +-separated part of the label.",
+        "emptyLabel": "required",
+        "label": "The keys, separated by \"+\" (whitespace around a key is ignored). A \"+\" at the start of the label or right after a separator is the plus key itself: Ctrl++ is Ctrl and +."
+      },
+      {
+        "name": "since",
+        "attributes": [],
+        "description": "Version badge: \"Since <version>\". Inside an entry it also sets the entry's since field.",
+        "emptyLabel": "required",
+        "label": "The version, as plain text."
+      },
+      {
+        "name": "deprecated",
+        "attributes": [],
+        "description": "Deprecation badge: \"Deprecated in <version>\", or \"Deprecated\" with an empty label. Inside an entry it also sets the entry's deprecated field.",
+        "emptyLabel": "optional",
+        "label": "The version it was deprecated in, or empty."
+      },
+      {
+        "name": "ref",
+        "attributes": [
+          "to"
+        ],
+        "description": "A link to a reference entry (docs-table row or :::entry) or heading, with the entry's summary as its title.",
+        "emptyLabel": "required",
+        "label": "The link text; also the target when to is not given."
+      },
+      {
+        "name": "fact",
+        "attributes": [
+          "id",
+          "field"
+        ],
+        "description": "A value bound to a fact: the label renders exactly as written (no element, no id in the HTML); pmdocs facts check compares it with the source.",
+        "emptyLabel": "blank",
+        "label": "The value as written (inline Markdown). Empty is a blank to be filled by pmdocs facts fill."
+      }
+    ]
+  },
+  "notes": [
+    "specVersion changes only on incompatible shape changes; new keys, directives, attributes and values are added without a bump.",
+    "Readers must ignore keys they do not know, attribute format values they do not know (treat the attribute as a string), and the optional forms, leaf and openAttributes fields of a directive when they do not support them."
+  ],
   "package": "@valkyrianlabs/payload-markdown",
+  "presets": {},
+  "related": {
+    "diagnostics": [
+      "related-no-links",
+      "related-item-no-link",
+      "related-resolve-failed"
+    ],
+    "rules": [
+      "Each item of a list directly inside :::related is one card. The first link of the item's first paragraph is the card's title and target; the rest of the item (its first paragraph without the link, a leading \"—\", \"–\", \"-\" or \":\" dropped, and any further blocks) is the description. Reference-style links count as text.",
+      "The [Title] (or title=\"…\") is a label, default \"Related\": it is not a heading and never enters the TOC or heading ids.",
+      "An item without a link renders as a plain item (related-item-no-link). A block whose lists have no link at all renders its content as is (related-no-links). Other Markdown in the block renders in place.",
+      "The links stay ordinary Markdown links (they are in the render result's links). resolve.page(href) in the render config, given the URL as authored, supplies the title when the link text is empty or the URL itself, and the description when the item has none; without it, or when it returns nothing, the card shows what was authored. A lookup that throws is related-resolve-failed (a warning at the item's line; render time only, so the editor linter and the checker never report it)."
+    ]
+  },
   "specVersion": 1,
   "tabs": {
     "examples": [
@@ -909,6 +2976,15 @@
         "value": "tab-4"
       }
     ],
+    "sync": {
+      "diagnostics": [
+        "invalid-tabs-sync"
+      ],
+      "rules": [
+        "sync=\"key\" marks a tabs block with data-tabs-sync=\"key\" (trimmed, as written). With the client component, activating a tab switches every other tabs block on the page with the same key to the tab with the same value, when it has one that is not disabled, and stores the value in localStorage under \"payload-markdown:tabs-sync:<key>\"; stored values are applied on load. Without scripting each block shows its default.",
+        "An empty or bare sync is invalid-tabs-sync and ignored."
+      ]
+    },
     "value": [
       "A tab value comes from the value attribute, else the [label], else the label attribute, else tab-N (N is the 1-based tab position).",
       "It is slugged: split camelCase with \"-\", lowercase, replace runs of characters other than a-z and 0-9 with \"-\", trim \"-\". An empty slug becomes tab-N.",
@@ -969,6 +3045,50 @@
       ],
       "fallback": "default"
     },
+    "docsTable": {
+      "builtIn": [
+        "default",
+        "panel",
+        "muted",
+        "glass",
+        "plain"
+      ],
+      "fallback": "default"
+    },
+    "entry": {
+      "builtIn": [
+        "default",
+        "muted",
+        "glass",
+        "plain"
+      ],
+      "fallback": "default"
+    },
+    "exchange": {
+      "builtIn": [
+        "default",
+        "muted",
+        "glass",
+        "plain"
+      ],
+      "fallback": "default"
+    },
+    "index": {
+      "builtIn": [
+        "default",
+        "panel",
+        "muted"
+      ],
+      "fallback": "default"
+    },
+    "related": {
+      "builtIn": [
+        "default",
+        "muted",
+        "plain"
+      ],
+      "fallback": "default"
+    },
     "section": {
       "builtIn": [
         "default",
@@ -1012,5 +3132,28 @@
       ],
       "fallback": "default"
     }
+  },
+  "usage": {
+    "diagnostics": [
+      "usage-empty",
+      "usage-unbalanced"
+    ],
+    "fence": "usage",
+    "grammar": [
+      "::usage[synopsis] is a leaf (no attributes). The label is read as written: <name> is a placeholder, not HTML; backslash escapes make a character literal. Nested [ ] balance inside the label.",
+      "A fence with language usage is the multi-line form: newlines inside one synopsis are whitespace, a blank line separates synopses. It renders exactly like the leaf, anywhere a fence may stand.",
+      "Tokens: the command path (the leading bare words); options --flag and -f (--flag=value splits at =); an option value (the word, <placeholder> or a|b|c chain right after an option, after one space or its =); positionals <name> elsewhere; other bare words are literal arguments; optional groups [ … ] (nestable); a standalone | between alternatives; repetition ... (attached, <file>..., or alone). - and -- are arguments.",
+      "Whitespace runs collapse to one space. A [, ] or < that does not balance makes the synopsis unbalanced: usage-unbalanced, and it renders as plain code. No synopsis at all is usage-empty (an empty block renders)."
+    ],
+    "links": [
+      "Each option links to the row of the nearest docs-table that documents it: among rows whose name, a comma- or space-separated token of the name (text after = dropped), or a token of the aliases field equals the flag, the table nearest to the usage block by source line (a table spans from its marker to its last row; one holding the block is at distance 0; ties go to the table that follows); its first such row. Standalone entries are not tables.",
+      "A link is <a class=\"vl-md-usage-link\" href=\"#row-id\" title=\"summary as plain text\">. An option with no matching row stays plain text and reports nothing."
+    ],
+    "output": [
+      "<div data-directive=\"usage\" class=\"vl-md-usage\"> holding one <code> per synopsis; the code's text content is exactly the normalised synopsis.",
+      "Spans per token: vl-md-usage-command, vl-md-usage-arg, vl-md-usage-option, vl-md-usage-value, vl-md-usage-group (brackets included), vl-md-usage-sep, vl-md-usage-repeat. Lines wrap between items with a hanging indent; a group only breaks inside when it is wider than the line.",
+      "The render result's text has the synopses, one per line.",
+      "Synopses are never generated from commands entries."
+    ]
   }
 }

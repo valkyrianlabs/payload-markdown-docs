@@ -24,6 +24,11 @@ permissions:
 # too-new version fails resolution, and a frozen install fails lockfile verification.
 minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
+# payload-markdown is ours and is developed together with this package: its newest release must be
+# usable here the moment it is published, so it is exempt from the age gate (every version).
+minimumReleaseAgeExclude:
+  - '@valkyrianlabs/payload-markdown'
+  - payload-markdown
 # Fail when a package's publish trust drops (e.g. it lost provenance / trusted publishing),
 # the signature of a hijacked maintainer account. Versions older than 30 days are not re-checked.
 trustPolicy: no-downgrade

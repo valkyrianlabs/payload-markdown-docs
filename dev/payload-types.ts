@@ -644,6 +644,18 @@ export interface Doc {
    */
   heroImage?: (number | null) | Media;
   content?: string | null;
+  /**
+   * Headings and reference entries of the page, recorded by docs sync.
+   */
+  outline?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   overrides?: {
     navTitle?: string | null;
     hideFromNav?: boolean | null;
@@ -994,7 +1006,7 @@ export interface PayloadMcpApiKey {
      */
     docsStructure?: boolean | null;
     /**
-     * Finds generated docs (latest drafts): id, title, route, sourcePath, docs set, status, archived, sync state (contentDrift/fieldsDrift = edited outside Git), the admin-owned fields docsUpdate may change, and updatedAt. Pass id for one doc; includeContent for the markdown.
+     * Finds generated docs (latest drafts): id, title, route, sourcePath, docs set, status, archived, sync state (contentDrift/fieldsDrift = edited outside Git), the admin-owned fields docsUpdate may change, and updatedAt. Pass id for one doc; includeContent for the markdown. Pass symbol to look up reference entries (docs-table rows, :::entry blocks) instead: returns symbols with name, kind, summary, since/deprecated, url (route#id) and the doc they are on, matched like :ref first, then by name containing the text.
      */
     docsFind?: boolean | null;
     /**
@@ -1636,6 +1648,7 @@ export interface DocsSelect<T extends boolean = true> {
   parent?: T;
   heroImage?: T;
   content?: T;
+  outline?: T;
   overrides?:
     | T
     | {

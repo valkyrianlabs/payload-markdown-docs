@@ -268,7 +268,7 @@ export const payloadMarkdownDocsMcpTools = (
     {
       name: 'docsFind',
       description:
-        'Finds generated docs (latest drafts): id, title, route, sourcePath, docs set, status, archived, sync state (contentDrift/fieldsDrift = edited outside Git), the admin-owned fields docsUpdate may change, and updatedAt. Pass id for one doc; includeContent for the markdown.',
+        'Finds generated docs (latest drafts): id, title, route, sourcePath, docs set, status, archived, sync state (contentDrift/fieldsDrift = edited outside Git), the admin-owned fields docsUpdate may change, and updatedAt. Pass id for one doc; includeContent for the markdown. Pass symbol to look up reference entries (docs-table rows, :::entry blocks) instead: returns symbols with name, kind, summary, since/deprecated, url (route#id) and the doc they are on, matched like :ref first, then by name containing the text.',
       handler: safely(async (args, req) =>
         json(
           await findDocs({
@@ -284,6 +284,7 @@ export const payloadMarkdownDocsMcpTools = (
             search: str(args.search),
             sourcePath: str(args.sourcePath),
             status: oneOf(args.status, ['draft', 'published'] as const),
+            symbol: str(args.symbol),
           }),
         ),
       ),
@@ -299,6 +300,10 @@ export const payloadMarkdownDocsMcpTools = (
         search: z.string().optional().describe('Title contains, or exact route or source path.'),
         sourcePath: z.string().optional().describe('Exact path in the docs package, e.g. guides/install.md.'),
         status: z.enum(['draft', 'published']).optional(),
+        symbol: z
+          .string()
+          .optional()
+          .describe('Reference entry to look up, e.g. "orbit prune --mode", "--mode" or "retention".'),
       },
     },
     {

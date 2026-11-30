@@ -18,7 +18,7 @@ export type DocsSyncDiagnosticsMigrationSql = {
 }
 
 /** The table name Payload's SQL adapters derive from a collection slug. */
-function toTableName(slug: string): string {
+export function toTableName(slug: string): string {
   return slug
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .replace(/[^A-Z0-9]+/gi, '_')

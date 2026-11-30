@@ -241,8 +241,8 @@ importers:
         specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.3)
       '@valkyrianlabs/payload-markdown':
-        specifier: ^1.8.1
-        version: 1.8.1(payload@3.94.2(graphql@16.15.0)(supports-color@7.2.0)(typescript@6.0.3))(supports-color@7.2.0)
+        specifier: latest
+        version: 1.9.3(payload@3.94.2(graphql@16.15.0)(supports-color@7.2.0)(typescript@6.0.3))(supports-color@7.2.0)
       copyfiles:
         specifier: 2.4.1
         version: 2.4.1
@@ -262,8 +262,8 @@ importers:
         specifier: latest
         version: 3.94.2(graphql@16.15.0)(supports-color@7.2.0)(typescript@6.0.3)
       payload-markdown:
-        specifier: ^1.8.1
-        version: 1.8.1(payload@3.94.2(graphql@16.15.0)(supports-color@7.2.0)(typescript@6.0.3))(supports-color@7.2.0)
+        specifier: latest
+        version: 1.9.3(payload@3.94.2(graphql@16.15.0)(supports-color@7.2.0)(typescript@6.0.3))(supports-color@7.2.0)
       postcss:
         specifier: ^8.5.34
         version: 8.5.34
@@ -2475,9 +2475,9 @@ packages:
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
 
-  '@valkyrianlabs/payload-markdown@1.8.1':
-    resolution: {integrity: sha512-xd5F1v+rXfKIQt4vFBaWrC3J7r+51a8xzDJUHQseovi0WarTxD8oiKx63mdIQ93TtfZA9H05V5QO3eXB4t4jRQ==}
-    engines: {node: '>=20.9.0', pnpm: ^9 || ^10}
+  '@valkyrianlabs/payload-markdown@1.9.3':
+    resolution: {integrity: sha512-OMgPpqRo/2Rl5wDziQkZlzuNohYu9GUD/ZzyxYcuHl5rjVaMFMnezEYceaO71BIreNIbkCvvGLBuHMcaHP3ssA==}
+    engines: {node: '>=20.19.0', pnpm: '>=9'}
     hasBin: true
     peerDependencies:
       payload: ^3.0.0
@@ -4688,9 +4688,9 @@ packages:
     resolution: {integrity: sha512-gDKb8aZMDeD/tZWs9P6+q0J9Mwkdl6xMV8TjnGP3qJVJ06bdMgkbBlLU8IdfOsIsFz2BW1rNVT3XuNEl8zPAvw==}
     engines: {node: '>=8'}
 
-  payload-markdown@1.8.1:
-    resolution: {integrity: sha512-O2UC9IoFuuh9dHxeZFaZqmSkYbtJ1Kx59eD0xTIINatffBw2c/IALGq81hXxMxke+P5dIdjBCpXwsqyNT787jg==}
-    engines: {node: '>=20.9.0', pnpm: ^9 || ^10}
+  payload-markdown@1.9.3:
+    resolution: {integrity: sha512-2/555M7MxHmC+EgQZ/3W+sfgvCdRlvlgmZ6Td1e90WJ+jfzCc2FrXQ2zYaamMjOVyGuPJA3aWx7OVxfMA9cZZA==}
+    engines: {node: '>=20.19.0', pnpm: '>=9'}
     hasBin: true
     peerDependencies:
       payload: ^3.0.0
@@ -8191,7 +8191,7 @@ snapshots:
 
   '@ungap/structured-clone@1.4.0': {}
 
-  '@valkyrianlabs/payload-markdown@1.8.1(payload@3.94.2(graphql@16.15.0)(supports-color@7.2.0)(typescript@6.0.3))(supports-color@7.2.0)':
+  '@valkyrianlabs/payload-markdown@1.9.3(payload@3.94.2(graphql@16.15.0)(supports-color@7.2.0)(typescript@6.0.3))(supports-color@7.2.0)':
     dependencies:
       '@codemirror/autocomplete': 6.20.4
       '@codemirror/commands': 6.11.2
@@ -10920,7 +10920,7 @@ snapshots:
 
   path-type@4.0.0: {}
 
-  payload-markdown@1.8.1(payload@3.94.2(graphql@16.15.0)(supports-color@7.2.0)(typescript@6.0.3))(supports-color@7.2.0):
+  payload-markdown@1.9.3(payload@3.94.2(graphql@16.15.0)(supports-color@7.2.0)(typescript@6.0.3))(supports-color@7.2.0):
     dependencies:
       '@codemirror/autocomplete': 6.20.4
       '@codemirror/commands': 6.11.2

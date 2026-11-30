@@ -4,6 +4,7 @@
  * abort the transaction as `SyncApplyConflictError`.
  */
 import type { DocsRouteRelease } from '../../payload/routeClaims.js'
+import type { DocsOutline } from '../../references/outline.js'
 import type { DocsSyncDiagnosticsReport } from '../../sync/diagnostics.js'
 import type { SyncContext } from './context.js'
 import type { SyncPlan } from './plan.js'
@@ -21,12 +22,15 @@ import { SyncApplyConflictError } from './respond.js'
 export const applySync = async ({
   context,
   diagnostics,
+  outlines,
   releases,
   syncPlan,
   syncRunId,
 }: {
   context: SyncContext
   diagnostics?: DocsSyncDiagnosticsReport
+  /** Page outlines from the sync checks, by source path. */
+  outlines?: Map<string, DocsOutline>
   releases: DocsRouteRelease[]
   syncPlan: SyncPlan
   syncRunId: number | string
@@ -46,6 +50,7 @@ export const applySync = async ({
         manifest,
         markdownFieldName: options.markdownFieldName,
         now: now(),
+        outlines,
         payload,
         plan,
         publish: policy.publish,

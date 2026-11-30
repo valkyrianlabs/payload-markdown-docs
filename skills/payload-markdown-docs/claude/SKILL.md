@@ -132,6 +132,22 @@ changing such a table. In short:
 Every command extracts afresh. Exit `3` means a source failed: fix the source,
 never work around it with saved facts.
 
+## Reference Docs (Entries, `:ref`, Set Indexes)
+
+Options, commands, config keys and other reference material are payload-markdown
+entries (`docs-table` rows, `:::entry` blocks). Read `reference/references.md`
+before writing reference pages. In short:
+
+- Write tables with a caption and a kind where they belong in the page.
+- Link to an entry anywhere on the site with `:ref[orbit prune --keep]`: the page
+  first, then the docs set, then other docs sets. Name targets uniquely.
+- List a whole docs set's entries with `:::index{kind="option" scope="set"}`
+  (closed right after the marker). The payload-markdown checker flags `scope`;
+  that finding is expected here.
+- A `:ref` that resolves nowhere is `unresolved-ref`: the sync reports it like a
+  broken link and strict checks fail on it. Fix the reference, not the check.
+- Over MCP, `docsFind` with `symbol` finds an entry and the URL of its row.
+
 ## Project Metadata (`stack.toml`)
 
 `{{docsRoot}}/stack.toml` describes the product the docs are for: an optional
@@ -268,6 +284,7 @@ pmdocs install routes --payload-app "src/app/(payload)"
 - `reference/stack-toml.md`
 - `reference/workflow.md`
 - `reference/facts.md`
+- `reference/references.md`
 - `reference/sync.md`
 - `reference/routing.md`
 - `reference/admin.md`

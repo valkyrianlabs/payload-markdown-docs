@@ -46,6 +46,22 @@ export type {
   PayloadMarkdownDocsAssetRouteHandler,
 } from './assetRoute.js'
 export {
+  flattenPayloadMarkdownDocsSidebar,
+  getPayloadMarkdownDocsBreadcrumbs,
+  getPayloadMarkdownDocsPagination,
+  getPayloadMarkdownDocsRail,
+  PayloadMarkdownDocsBreadcrumbs,
+  PayloadMarkdownDocsPagination,
+  PayloadMarkdownDocsRail,
+} from './chrome.js'
+export type {
+  PayloadMarkdownDocsBreadcrumb,
+  PayloadMarkdownDocsPageLink,
+  PayloadMarkdownDocsRailData,
+  PayloadMarkdownDocsRailGroup,
+  PayloadMarkdownDocsRailOptions,
+} from './chrome.js'
+export {
   appendPayloadMarkdownDocsHeaderNavItems,
   getPayloadMarkdownDocsHeaderNavItems,
   getPayloadMarkdownDocsNavItems,
@@ -69,6 +85,11 @@ export type {
 } from './PayloadMarkdownDocsNavbar.js'
 export { PayloadMarkdownDocsPage, rewritePayloadMarkdownDocsLinks } from './PayloadMarkdownDocsPage.js'
 export type { PayloadMarkdownDocsPageProps } from './PayloadMarkdownDocsPage.js'
+export {
+  createPayloadMarkdownDocsRefResolver,
+  expandPayloadMarkdownDocsSetIndexes,
+  loadPayloadMarkdownDocsReferences,
+} from './references.js'
 export { getPayloadMarkdownDocsRoutePath, resolvePayloadMarkdownDocsRoute } from './route.js'
 export {
   getDocsForSitemap,
@@ -92,8 +113,13 @@ export type {
   PayloadMarkdownDocsMetadataImage,
   PayloadMarkdownDocsOpenGraph,
   PayloadMarkdownDocsOpenGraphImage,
+  PayloadMarkdownDocsOutline,
+  PayloadMarkdownDocsOutlineEntry,
+  PayloadMarkdownDocsOutlineHeading,
   PayloadMarkdownDocsOverrides,
   PayloadMarkdownDocsReadPayload,
+  PayloadMarkdownDocsReferencePage,
+  PayloadMarkdownDocsReferences,
   PayloadMarkdownDocsRouteMode,
   PayloadMarkdownDocsRoutePathInput,
   PayloadMarkdownDocsSidebarItem,

@@ -19,8 +19,9 @@ Important concepts:
 - Manual edit conflicts abort before writes.
 - Every dry run and sync renders the pages it creates or changes with
   payload-markdown and reports the renderer's diagnostics plus broken links
-  (`broken_link`) and anchors (`broken_anchor`). They are informational unless
-  strict checks apply.
+  (`broken_link`) and anchors (`broken_anchor`), and `:ref` targets that no page
+  of the site has (`unresolved-ref`, see `references.md`). They are
+  informational unless strict checks apply.
 - Strict checks (`--strict`, or the docs set setting "Strict Markdown checks")
   check every page; the server then rejects a sync with any warning or error
   (`diagnostics_failed`, no docs written, a failed sync run records why), and a
