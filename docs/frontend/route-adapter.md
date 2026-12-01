@@ -217,10 +217,22 @@ Each part can be turned off, or rendered by your own layout:
 
 | Prop | Default | Does |
 | --- | --- | --- |
-| `renderBreadcrumbs` | `true` | Breadcrumbs above the page. |
-| `renderPagination` | `true` | Previous and next links below the page. |
+| `renderBreadcrumbs` | host-aware | Breadcrumbs above the page. |
+| `renderPagination` | host-aware | Previous and next links below the page. |
 | `renderRail` | `true` | The rail; `{ entries, minDepth, maxDepth }` changes what it lists (defaults `true`, `2`, `3`). Where the rail shows (1280px and wider), an in-page `::toc` is hidden so the page has one table of contents. |
 | `references` | `true` | Resolve `:ref` across pages and expand set indexes. A `resolve.ref` in `rendererProps` is asked for targets pmdocs does not resolve. |
+
+Breadcrumbs and previous / next defer to a layout that has its own, so a page never shows
+either twice:
+
+- With `renderSidebar={false}` your layout draws the docs navigation, and the page renders
+  neither. Pass `renderBreadcrumbs` or `renderPagination` to get the pmdocs one.
+- Otherwise the page renders both, and hides one when the layout already has it: a `nav` whose
+  `aria-label` contains "breadcrumb", or one whose label contains "pagination" or "previous",
+  or `rel="prev"` / `rel="next"` links. For other markup, put
+  `data-payload-markdown-docs-host="breadcrumbs pagination"` (either word or both) on an
+  element of the layout.
+- `true` always renders the pmdocs one and `false` never does.
 
 For a custom layout, the same parts are exported from `payload-markdown-docs/next`: the data
 helpers `getPayloadMarkdownDocsBreadcrumbs(resolved)`, `getPayloadMarkdownDocsPagination(resolved)`

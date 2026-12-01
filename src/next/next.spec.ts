@@ -3229,6 +3229,25 @@ describe('Payload Markdown Docs references and reference chrome', () => {
     expect(bare).not.toContain('data-payload-markdown-docs-has-rail=""')
     expect(bare).not.toContain('aria-label="Breadcrumb"')
     expect(bare).not.toContain('Previous and next pages')
+
+    // Drawn by default, both are marked so the page styles hide them beside a host layout's own.
+    expect(markup).toContain('data-payload-markdown-docs-breadcrumbs="auto"')
+    expect(markup).toContain('data-payload-markdown-docs-pagination="auto"')
+    expect(markup).toContain('nav[aria-label*="pagination" i]')
+
+    // A host that draws the navigation itself (no pmdocs sidebar) gets neither unless it asks.
+    const hostShell = renderToStaticMarkup(await PayloadMarkdownDocsPage({ renderSidebar: false, resolved }))
+
+    expect(hostShell).not.toContain('<nav aria-label="Breadcrumb"')
+    expect(hostShell).not.toContain('<nav aria-label="Previous and next pages"')
+    expect(hostShell).toContain('<nav aria-label="On this page"')
+
+    const asked = renderToStaticMarkup(
+      await PayloadMarkdownDocsPage({ renderBreadcrumbs: true, renderPagination: true, renderSidebar: false, resolved }),
+    )
+
+    expect(asked).toContain('data-payload-markdown-docs-breadcrumbs="true"')
+    expect(asked).toContain('data-payload-markdown-docs-pagination="true"')
   })
 
   it('builds the rail from entries too, collapsing long groups', () => {

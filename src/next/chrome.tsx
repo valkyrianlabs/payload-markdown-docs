@@ -149,19 +149,28 @@ export const getPayloadMarkdownDocsRail = (
   }
 }
 
+/**
+ * `yieldToHost` marks the element as one the page drew by default (not asked for by prop): the page
+ * styles hide it when the host layout has its own breadcrumbs / previous and next links.
+ */
+const hostAware = (yieldToHost: boolean | undefined): 'auto' | true => (yieldToHost ? 'auto' : true)
+
 export const PayloadMarkdownDocsBreadcrumbs = ({
   className,
   items,
+  yieldToHost,
 }: {
   className?: string
   items: PayloadMarkdownDocsBreadcrumb[]
+  /** Hide when the host layout renders breadcrumbs of its own. */
+  yieldToHost?: boolean
 }): ReactNode => {
   if (items.length === 0) {
     return null
   }
 
   return (
-    <nav aria-label="Breadcrumb" className={cx('mb-6 text-sm text-foreground/60', className)} data-payload-markdown-docs-breadcrumbs>
+    <nav aria-label="Breadcrumb" className={cx('mb-6 text-sm text-foreground/60', className)} data-payload-markdown-docs-breadcrumbs={hostAware(yieldToHost)}>
       <ol style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem 0.5rem', listStyle: 'none', margin: 0, padding: 0 }}>
         {items.map((item, index) => (
           <li key={`${index}:${item.label}`} style={{ alignItems: 'center', display: 'inline-flex', gap: '0.5rem' }}>
@@ -184,10 +193,13 @@ export const PayloadMarkdownDocsPagination = ({
   className,
   next,
   previous,
+  yieldToHost,
 }: {
   className?: string
   next?: PayloadMarkdownDocsPageLink
   previous?: PayloadMarkdownDocsPageLink
+  /** Hide when the host layout renders previous / next links of its own. */
+  yieldToHost?: boolean
 }): ReactNode => {
   if (!next && !previous) {
     return null
@@ -200,7 +212,7 @@ export const PayloadMarkdownDocsPagination = ({
     <nav
       aria-label="Previous and next pages"
       className={cx('mt-12 border-t border-border pt-6', className)}
-      data-payload-markdown-docs-pagination
+      data-payload-markdown-docs-pagination={hostAware(yieldToHost)}
       style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(12rem, 1fr))' }}
     >
       {previous ? (
