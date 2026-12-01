@@ -86,6 +86,10 @@ applies the column on start. MongoDB needs nothing.
 - **Docs pages.** Docs pages now show breadcrumbs, previous / next links and, on wide screens, an
   "On this page" rail. Turn any of them off with `renderBreadcrumbs`, `renderPagination` and
   `renderRail` ([Route Adapter](/frontend/route-adapter#reference-pages)).
+  From 1.5.1, breadcrumbs and previous / next defer to a layout that has its own: with
+  `renderSidebar={false}` the page renders neither unless asked, and otherwise it hides the one
+  the layout already shows. On 1.5.0 a site with its own docs layout shows both twice until it
+  passes `renderBreadcrumbs={false}` and `renderPagination={false}`.
   A page that already has a `::toc` keeps it on narrow screens; where the rail shows, the `::toc`
   is hidden instead of appearing twice.
 - **Older `pmdocs`.** Nothing changes on the wire: the CLI prints `unresolved-ref` with the other

@@ -35,9 +35,16 @@ export type PayloadMarkdownDocsPageProps = {
    * pmdocs does not resolve. Default `true`.
    */
   references?: boolean
-  /** Breadcrumbs above the page (docs set, folders, page). Default `true`. */
+  /**
+   * Breadcrumbs above the page (docs set, folders, page). Left unset, the page defers to the host:
+   * none with `renderSidebar={false}` (the host layout owns the navigation), and otherwise hidden
+   * when the host layout has breadcrumbs of its own. `true` always renders, `false` never.
+   */
   renderBreadcrumbs?: boolean
-  /** Previous and next page links below the page, in sidebar order. Default `true`. */
+  /**
+   * Previous and next page links below the page, in sidebar order. Left unset, the page defers to
+   * the host the same way as `renderBreadcrumbs`. `true` always renders, `false` never.
+   */
   renderPagination?: boolean
   /**
    * The "On this page" rail (headings and reference entries) beside the page on wide screens.
@@ -86,6 +93,17 @@ const docsLayoutStyles = `
   [data-payload-markdown-docs-has-rail] [data-directive="toc"] {
     display: none;
   }
+}
+
+/* Breadcrumbs and previous / next that the page drew by default ("auto") give way to the host
+   layout's own, so a page never shows either twice. Asked for by prop, they always show. */
+body:has(:is(nav[aria-label*="breadcrumb" i], [data-payload-markdown-docs-host~="breadcrumbs"]):not([data-payload-markdown-docs-breadcrumbs]))
+  [data-payload-markdown-docs-breadcrumbs="auto"],
+body:has(:is(nav[aria-label*="pagination" i], nav[aria-label*="previous" i], [data-payload-markdown-docs-host~="pagination"]):not([data-payload-markdown-docs-pagination]))
+  [data-payload-markdown-docs-pagination="auto"],
+body:has(a:is([rel~="prev"], [rel~="next"]):not([data-payload-markdown-docs-pagination] a))
+  [data-payload-markdown-docs-pagination="auto"] {
+  display: none !important;
 }
 `
 
@@ -295,9 +313,9 @@ export const PayloadMarkdownDocsPage = async ({
   overrides,
   palettes,
   references = true,
-  renderBreadcrumbs = true,
+  renderBreadcrumbs,
   rendererProps,
-  renderPagination = true,
+  renderPagination,
   renderRail = true,
   renderSidebar = true,
   resolved,
@@ -396,8 +414,12 @@ export const PayloadMarkdownDocsPage = async ({
   const hasHero = Boolean(resolved.doc?.heroImage)
   const hasSidebar = renderSidebar && resolved.sidebar.length > 0
   const renderGeneratedHeader = shouldRenderGeneratedHeader(resolved.doc)
-  const breadcrumbs = renderBreadcrumbs ? getPayloadMarkdownDocsBreadcrumbs(resolved) : []
-  const pagination = renderPagination ? getPayloadMarkdownDocsPagination(resolved) : {}
+  // A host that turns the sidebar off draws the docs navigation in its own layout, breadcrumbs and
+  // previous / next included: the page adds them only when asked to by prop.
+  const showBreadcrumbs = renderBreadcrumbs ?? renderSidebar
+  const showPagination = renderPagination ?? renderSidebar
+  const breadcrumbs = showBreadcrumbs ? getPayloadMarkdownDocsBreadcrumbs(resolved) : []
+  const pagination = showPagination ? getPayloadMarkdownDocsPagination(resolved) : {}
   const rail =
     renderRail === false
       ? undefined
@@ -435,7 +457,7 @@ export const PayloadMarkdownDocsPage = async ({
           </aside>
         ) : null}
         <article className="min-w-0 max-w-4xl">
-          <PayloadMarkdownDocsBreadcrumbs items={breadcrumbs} />
+          <PayloadMarkdownDocsBreadcrumbs items={breadcrumbs} yieldToHost={renderBreadcrumbs === undefined} />
           <DocsHero
             heroImage={resolved.doc?.heroImage}
             title={resolved.doc?.title ?? resolved.docsSet.title}
@@ -444,7 +466,7 @@ export const PayloadMarkdownDocsPage = async ({
             <DocsHeader doc={resolved.doc} docsSet={resolved.docsSet} />
           ) : null}
           {markdown}
-          <PayloadMarkdownDocsPagination {...pagination} />
+          <PayloadMarkdownDocsPagination {...pagination} yieldToHost={renderPagination === undefined} />
         </article>
         {rail && hasRail ? (
           <aside

@@ -57,6 +57,20 @@ array. Use `getPayloadMarkdownDocsRoutePath({ path: slug })` when the fallback
 Pages query also needs the normalized path string. The legacy `slug` option is
 still supported for compatibility.
 
+`PayloadMarkdownDocsPage` draws breadcrumbs, previous / next links and an "On this page" rail.
+An app with its own docs layout must not end up with two of them, and pmdocs handles that:
+
+- With `renderSidebar={false}` (the app's layout draws the docs navigation), the page renders no
+  breadcrumbs and no previous / next: the layout's own are the ones shown. Pass
+  `renderBreadcrumbs` / `renderPagination` only to get the pmdocs ones back.
+- With the pmdocs sidebar on, the page hides its default breadcrumbs or previous / next when the
+  layout already has a `nav` labelled "Breadcrumb" / "... pagination" or `rel="prev"` /
+  `rel="next"` links. Mark other markup with
+  `data-payload-markdown-docs-host="breadcrumbs pagination"`.
+
+This is handled behaviour. When a docs page shows either twice, do not delete the layout's own
+navigation: check the installed version (1.5.1 or newer) and that neither prop is forced to `true`.
+
 ## Agent Skills
 
 Agent-facing workflow packs live outside the human docs tree under
