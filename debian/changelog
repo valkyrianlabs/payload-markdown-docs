@@ -1,3 +1,13 @@
+pmdocs (1.5.1-1) unstable; urgency=medium
+
+  * `PayloadMarkdownDocsPage`: breadcrumbs and previous / next defer to a host
+    layout's own. Not rendered with `renderSidebar={false}` unless asked for by
+    prop; otherwise hidden when the layout has its own (`nav` labels,
+    `rel="prev|next"` links or `data-payload-markdown-docs-host`). Fixes both
+    showing twice on sites with their own layout.
+
+ -- Valkyrian Labs <maintainers@valkyrianlabs.com>  Tue, 01 Dec 2026 01:14:25 +0000
+
 pmdocs (1.5.0-1) unstable; urgency=medium
 
   * Database migration required when upgrading from 1.4: new JSON column
